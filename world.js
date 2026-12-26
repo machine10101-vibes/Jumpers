@@ -67,8 +67,9 @@ export function shadow(p, w) {
 }
 export function light(p, sky, ground, sun, intensity = 2) {
   p.add(new T.HemisphereLight(sky, ground, 1.78))
-  put(p, new T.DirectionalLight(sun, intensity), 6, 10, 4)
+  const key = put(p, new T.DirectionalLight(sun, intensity), 6, 10, 4)
   put(p, new T.DirectionalLight('#9ceeff', 1.9), -4, 3, -5)
+  return key
 }
 export function hangar(p) {
   p.background = new T.Color('#0b060e')
@@ -103,7 +104,8 @@ export function hangar(p) {
     glow(g, '#ff1020', s * 1.35, 1.35, -2.8, 5, 5, 0.34)
   }
   cyl(g, '#2e1b28', 0, -0.09, 0, 1.59, 0.18, 1, 64)
-  for (let r of [1.39, 1.55]) hoop(g, r === 1.39 ? '!#a93c43' : '#502739', 0, 0.008, 0, r, 0.006, PI / 2)
+  for (let r of [1.39, 1.55])
+    hoop(g, r === 1.39 ? '!#a93c43' : '#502739', 0, 0.008, 0, r, 0.006, PI / 2)
   for (let j = 0; j < 80; j++) {
     let a = (tau * j) / 80
     box(
@@ -125,10 +127,10 @@ export function hangar(p) {
   shadow(p, 2.38)
 }
 export const regions = [
-  ['Driftwood Basin', '#477eda', '#c5e8ff', '#255aa5', '#173c37', '#347756', '#122552', '#101c36'],
-  ['Ember Shelf', '#b64a53', '#ffcc91', '#9a6345', '#ba8857', '#fce39a', '#4b2a48', '#492c52'],
+  ['Driftwood Basin', '#157edd', '#d1ffff', '#4293c5', '#588b22', '#beee39', '#124469', '#142f47'],
+  ['Ember Shelf', '#ffc052', '#fff3d9', '#e69960', '#e86717', '#ffbf20', '#673952', '#492c52'],
   ['Glass Tundra', '#132555', '#6382ae', '#254168', '#829ccc', '#daf8ff', '#364878', '#38577e'],
-  ['Ion Depths', '#100e43', '#496ebe', '#2e2469', '#302966', '#a54dda', '#171938', '#291947'],
+  ['Ion Depths', '#08092d', '#44469c', '#462055', '#531734', '#bf3745', '#181028', '#281427'],
   ['Vesper Fields', '#7c4ab4', '#ffb8be', '#77468c', '#823c79', '#ff93ae', '#38254f', '#4a306c'],
   ['The Hollow Moon', '#080a29', '#6978c9', '#414683', '#575582', '#becbfb', '#181c41', '#2b2a64'],
 ]
@@ -144,7 +146,22 @@ export function landscape(scene, i) {
   let [, sky, haze, fog, soil, leaf, stone, trunk] = regions[i],
     h = (x, z) => height(x, z, i)
   scene.fog = new T.FogExp2(fog, 0.016)
-  light(scene, '#d6e6ff', '#7064a3', '#ffdfa4', 1.44)
+  const key = light(scene, '#d6e6ff', '#7064a3', i === 0 ? '#fff9bd' : '#ffdfa4', 2.48)
+  key.castShadow = true
+  key.position.set(-34, 55, -26)
+  key.shadow.mapSize.set(2048, 2048)
+  Object.assign(key.shadow.camera, {
+    left: -54,
+    right: 54,
+    top: 54,
+    bottom: -54,
+    near: 1,
+    far: 156,
+  })
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.bias = -0.00027
+  key.shadow.normalBias = 0.042
+  key.shadow.radius = 1.15
   const bg = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -175,7 +192,10 @@ export function landscape(scene, i) {
     let x = pos.getX(j),
       z = pos.getZ(j)
     let c = new T.Color(soil)
-      .lerp(new T.Color(leaf), 0.08 + 0.072 * Math.sin(x * 0.42 + Math.sin(z * 0.45)) + 0.013 * rand())
+      .lerp(
+        new T.Color(leaf),
+        0.08 + 0.072 * Math.sin(x * 0.42 + Math.sin(z * 0.45)) + 0.013 * rand(),
+      )
       .multiplyScalar(0.98 + rand() * 0.028)
     for (let k = j; k < j + 3; k++) {
       pos.setY(k, h(pos.getX(k), pos.getZ(k)))
@@ -185,19 +205,60 @@ export function landscape(scene, i) {
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
   geo.userData.baked = true
-  let floorMat = floorMaterial()
+  let floorMat = floorMaterial(i)
   floorMat.userData.temp = true
-  mesh(scene, geo, floorMat)
+  mesh(scene, geo, floorMat).receiveShadow = true
   let g = group(scene)
   horizon(scene, i, h, soil, leaf, stone, trunk)
   function tree(o, x, y, z, m) {
     cyl(o, trunk, x, y + m * 0.36, z, m * 0.04, m * 0.84, 0.46, 6)
     for (let k = 0; k < 4; k++) {
       let r = m * (0.265 - 0.043 * k)
-      if (i === 1 || i === 5) rock(o, leaf, x, y + m * (0.67 + 0.1 * k), z, r * 0.4, r, r * 0.4, 0.26)
+      if (i === 1 || i === 5)
+        rock(o, leaf, x, y + m * (0.67 + 0.1 * k), z, r * 0.4, r, r * 0.4, 0.26)
       else if (i === 0 || i === 2)
         cyl(o, k === 3 ? leaf : stone, x, y + m * (0.54 + 0.135 * k), z, r, 0.33 * m, 0.02, 8)
       else orb(o, k === 3 ? leaf : soil, x, y + m * (0.69 + 0.096 * k), z, r, r * 0.54, r)
+    }
+  }
+  // Floating segmented transit rings frame the route without blocking traversal.
+  const rim = i === 0 || i === 1 ? '#fdf6cf' : stone
+  const neon = i === 3 || i === 4 ? '!#ff8726' : '!#62f8ff'
+  for (let [x, z, r, angle] of [
+    [-8, -38, 13, -0.25],
+    [29, -28, 9, -0.71],
+    [-42, 8, 10, 1.31],
+    [24, 43, 16, 0.39],
+  ]) {
+    let y = h(x, z) + r * 0.56
+    hoop(g, rim, x, y, z, r, 0.096, 0, angle)
+    hoop(g, stone, x, y, z, r * 0.89, 0.031, 0, angle)
+    hoop(g, neon, x, y, z, r * 0.874, 0.012, 0, angle)
+    for (let k = 0; k < 12; k++) {
+      let a = (tau * k) / 12,
+        dir = V(Math.cos(a) * Math.cos(angle), Math.sin(a), -Math.cos(a) * Math.sin(angle))
+      const point = V(x, y, z).addScaledVector(dir, r)
+      rod(
+        g,
+        stone,
+        point.clone().addScaledVector(dir, -0.134 * r),
+        point.clone().addScaledVector(dir, 0.125 * r),
+        0.143,
+        1,
+        6,
+      )
+      if (k % 3 === 0)
+        orb(
+          g,
+          neon,
+          ...point
+            .clone()
+            .addScaledVector(dir, -r * 0.146)
+            .toArray(),
+          0.295,
+          0.295,
+          0.295,
+        )
     }
   }
   // Break up the skyline and move tree clusters into the midground.
@@ -232,7 +293,17 @@ export function landscape(scene, i) {
       rock(g, leaf, x, y + 0.9 * m, z, 3.21, 1.41, 3.21)
       for (let k = 0; k < 6; k++) {
         let a = (k * tau) / 6
-        cyl(g, leaf, x + 1.92 * Math.sin(a), y + 0.85 * m - 1, z + 1.92 * Math.cos(a), 0.025, 2, 0.98, 4)
+        cyl(
+          g,
+          leaf,
+          x + 1.92 * Math.sin(a),
+          y + 0.85 * m - 1,
+          z + 1.92 * Math.cos(a),
+          0.025,
+          2,
+          0.98,
+          4,
+        )
         orb(
           g,
           '!#66fff9',
@@ -324,6 +395,45 @@ export function landscape(scene, i) {
       }
     }
   bake(g)
+  // Clusters of broad leaves around the basin and the fields.
+  if (i === 0 || i === 4) {
+    for (let n = 0; n < 112; n++) {
+      const x = rand() * 80 - 40,
+        z = rand() * 80 - 40,
+        y = h(x, z)
+      if (Math.abs(x - 7 * Math.sin(z * 0.12) - 3) < 2) continue
+      let size = (0.27 + 0.71 * rand()) * (Math.abs(x) > 28 ? 1.9 : 0.78)
+      for (let k = 0; k < 8; k++) {
+        const a = k * 2.4 + n,
+          u = Math.sin(a),
+          v = Math.cos(a)
+        const v1 = V(x, y - 0.11, z)
+        const v2 = V(x + u * size * 0.44, y + size * (0.36 + 0.26 * rand()), z + v * size * 0.44)
+        const tip = V(x + u * size, y + size * (0.25 + rand() * 0.73), z + v * size)
+        rod(g, leaf, v1, v2, size * 0.033, 3.21, 4)
+        rod(g, k % 3 ? leaf : soil, v2, tip, size * 0.104, 0.01, 4)
+      }
+      if (n % 3 === 0) {
+        rod(g, leaf, V(x, y, z), V(x, y + size * 1.31, z), 0.021)
+        for (let k = 0; k < 5; k++) {
+          let a = (tau * k) / 5
+          rock(
+            g,
+            i ? '!#ffb872' : '!#ff5395',
+            x + size * 0.121 * Math.sin(a),
+            y + size * 1.28,
+            z + size * 0.121 * Math.cos(a),
+            size * 0.101,
+            size * 0.156,
+            size * 0.092,
+            0.49,
+            a,
+          )
+        }
+        orb(g, '!#ffe87c', x, y + size * 1.379, z, 0.076, 0.068, 0.076)
+      }
+    }
+  }
   // Ground cover and windblown motes in one vertex buffer.
   let data = [],
     rgb = []
@@ -336,7 +446,7 @@ export function landscape(scene, i) {
       continue
     }
     if (Math.sin(x * 0.57) + Math.cos(z * 0.65) < 0.2) continue
-    let c = new T.Color(n % 12 === 0 ? '#efba65' : n % 3 ? leaf : trunk).multiplyScalar(
+    let c = new T.Color(n % 12 === 0 ? '#efba65' : n % 3 ? leaf : soil).multiplyScalar(
       0.6 + rand() * 0.44,
     )
     for (let j = 0; j < 8; j++) {
@@ -357,6 +467,9 @@ export function landscape(scene, i) {
     }
   }
   bake(g)
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = true
+  })
   let blades = new T.BufferGeometry()
   blades.userData.baked = true
   blades.setAttribute('position', new T.Float32BufferAttribute(data, 3))
@@ -406,9 +519,18 @@ export function station(type) {
   } else if (type === 'Chest') {
     plate(g, dark, 0, 0.63, 0, 1.38, 0.86, 0.96)
     plate(g, c, 0, 0.896, 0, 1.49, 0.423, 1.04)
+    plate(g, '#774125', 0, 0.69, 0, 1.43, 0.127, 1.04)
+    plate(g, '!#ff9524', 0, 0.735, 0, 1.432, 0.022, 1.047)
+    plate(g, '#f4ca64', 0, 1.09, 0, 0.61, 0.081, 0.76)
+    for (let j = -1; j <= 1; j++) box(g, dark, 0, 1.132, 0.164 * j, 0.344, 0.012, 0.056)
     for (let s of sides) {
       box(g, metal, 0.47 * s, 0.68, 0, 0.146, 0.9, 1.07)
-      box(g, '!#ffff93', 0, 0.74, s * 0.531, 0.28, 0.227, 0.05)
+      plate(g, metal, 0, 0.73, s * 0.546, 0.361, 0.282, 0.096)
+      box(g, '!#ffff93', 0, 0.74, s * 0.602, 0.196, 0.086, 0.05)
+      for (let k of sides) {
+        plate(g, metal, s * 0.47, 0.33, k * 0.49, 0.206, 0.147, 0.159)
+        cyl(g, '#76718e', s * 0.47, 0.938, k * 0.54, 0.038, 0.038, 1, 8, PI / 2)
+      }
     }
   } else if (type === 'Shrine' || type === 'Prong') {
     cyl(g, c, 0, 0.79, 0, 0.434, 1.15, 0.36, 5)
@@ -422,11 +544,23 @@ export function station(type) {
     plate(g, metal, 0, 0.97, 0, 1.22, 1.64, 0.88)
     plate(g, c, 0, 1.59, 0, 1.38, 0.54, 1)
     for (let s of sides) {
+      plate(g, metal, 0.628 * s, 0.88, 0, 0.17, 1.13, 0.74)
+      plate(g, c, 0.627 * s, 0.482, 0, 0.196, 0.26, 0.833)
+      for (let j = 0; j < 3; j++) box(g, dark, 0.714 * s, 1.122 - j * 0.138, 0, 0.037, 0.056, 0.438)
+      plate(g, c, 0, 1.21, 0.509 * s, 0.176, 0.098, 0.044)
+    }
+    cyl(g, metal, 0, 1.878, 0, 0.36, 0.126, 0.8, 8)
+    cyl(g, ice, 0, 1.951, 0, 0.169, 0.012, 1, 8)
+    for (let s of sides) {
       box(g, ice, 0, 1.58, s * 0.51, 0.88, 0.115, 0.02)
       box(g, dark, 0, 0.8, s * 0.45, 0.94, 0.51, 0.02)
     }
   }
-  return bake(g)
+  bake(g)
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = true
+  })
+  return g
 }
 export function shell(p, r) {
   const m = new T.ShaderMaterial({

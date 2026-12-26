@@ -8,6 +8,7 @@ const context = new Proxy(
   { get: (o, k) => o[k] ?? noop },
 )
 globalThis.document = { createElement: () => ({ getContext: () => context }) }
+const { kits } = await import('./rules.js')
 const { Run } = await import('./run.js')
 function game(id = 0) {
   let el = {
@@ -68,18 +69,114 @@ test('gate waits for both requirements, then planet and moon routes work', () =>
   r.step(0.04)
   assert.ok(r.done)
 })
-test('all four pilots fire and use skills, equipment and cooldowns', () => {
-  for (let id = 0; id < 4; id++) {
-    let r = game(id)
-    r.step(0.04)
-    r.target = r.enemies[0]
-    for (let i of [0, 1, 2, 3, 4]) r.skill(i)
-    assert.ok(r.cd[0] > 0 && r.cd[1] > 0 && r.cd[2] > 0 && r.cd[4] > 0)
+function advance(r, seconds) {
+  for (let j = 0; j < Math.ceil(seconds * 50 - 1e-7); j++) r.step(0.02)
+}
+function dummy(r, type = 0, distance = 3) {
+  r.enemies = []
+  r.spawnIn = 999
+  r.immune = 999
+  const e = r.spawn(type, r.p.x, r.p.z - distance)
+  e.cd = 999
+  e.hp = e.max = 1e6
+  r.pitch = Math.atan2(r.p.y + 2.91 - e.p.y, distance)
+  r.step(0.02)
+  return e
+}
+test('all nine pilots can deploy and attacks only damage after a windup', () => {
+  assert.equal(kits.length, 9)
+  for (let id = 0; id < kits.length; id++) {
+    const r = game(id),
+      e = dummy(r)
+    for (let i of [0, 1, 3, 2, 4]) {
+      const hp = e.hp
+      assert.equal(r.skill(i), true, kits[id].name + ' skill ' + i)
+      assert.ok(r.cd[i] > 0)
+      if (i === 2 || i === 4 || (id === 3 && i === 3)) continue
+      const cast = r.cast
+      assert.ok(cast.wind > 0)
+      r.step(cast.wind * 0.5)
+      assert.equal(e.hp, hp)
+      assert.ok(r.focus.visible)
+      advance(r, cast.end)
+      assert.equal(cast.index, cast.beats)
+      assert.ok(e.hp < hp, kits[id].name + ' damage ' + i)
+      assert.equal(r.cast, null)
+    }
     if (id === 3) assert.ok(r.swap && r.activeGear === 1)
     r.immune = 0
     r.harm(5000)
     assert.ok(r.done)
   }
+})
+test('a tap between frames fires once and a salvo releases in eight beats', () => {
+  const r = game(),
+    e = dummy(r)
+  r.press('M1')
+  r.keys.delete('M1')
+  advance(r, 0.32)
+  assert.equal(r.side, 1)
+  const before = e.hp
+  r.skill(3)
+  advance(r, 0.45)
+  assert.equal(r.cast.index, 1)
+  assert.ok(e.hp < before)
+  advance(r, 1)
+  assert.equal(r.numbers.filter((n) => n.dmg === 39 || n.dmg === 78).length > 1, true)
+})
+test('boss rail locks before firing and stepping outside its bounds evades damage', () => {
+  for (const move of [false, true]) {
+    const r = game(),
+      e = dummy(r, 3, 11)
+    e.cd = r.immune = 0
+    advance(r, 0.75)
+    assert.equal(e.cue.kind, 'rail')
+    assert.ok(e.cue.locked)
+    const aim = e.cue.target.clone()
+    if (move) r.p.x += 3.35
+    advance(r, 0.7)
+    assert.deepEqual(e.cue.target, aim)
+    assert.equal(r.hp, r.max)
+    advance(r, 0.4)
+    assert.equal(r.hp < r.max, !move)
+    assert.equal(e.cue, null)
+  }
+})
+test('stunning a creature or killing its caster removes the pending warning', () => {
+  for (let type = 0; type <= 2; type++) {
+    const r = game(),
+      e = dummy(r, type, type ? 12 : 2)
+    e.cd = 0
+    advance(r, 0.56)
+    assert.ok(e.cue.locked)
+    assert.equal(r.shots.length, 0)
+    const old = e.cue
+    e.stun = 1
+    r.step(0.02)
+    assert.equal(e.cue, null)
+    assert.equal(old.ray.parent, null)
+    e.stun = e.cd = 0
+    advance(r, 0.56)
+    const next = e.cue
+    r.hit(e, 2e6)
+    r.step(0.02)
+    assert.equal(next.ray.parent, null)
+    for (let m of next.zones) assert.equal(m.o.parent, null)
+    assert.equal(r.shots.length, 0)
+  }
+})
+test('changing stages clears pending follow-ups, input and enemy casts', () => {
+  const r = game(8)
+  dummy(r)
+  r.skill(3)
+  advance(r, 0.5)
+  assert.ok(r.cast.released)
+  r.press('M2')
+  r.keys.delete('M2')
+  r.enter()
+  assert.equal(r.cast, null)
+  assert.equal(r.buffer.size, 0)
+  assert.equal(r.shots.length, 0)
 })
 test('shops, shrine, drone, scrap and crafting affect the same run inventory', () => {
   const r = game()
@@ -114,4 +211,62 @@ test('shops, shrine, drone, scrap and crafting affect the same run inventory', (
     r.inv.reduce((a, b) => a + b),
     5,
   )
+})
+
+test('melee finishers reach distant targets and a gap resets the chain', () => {
+  for (const [id, hits] of [
+    [4, 3],
+    [6, 4],
+    [7, 3],
+  ]) {
+    const r = game(id),
+      e = dummy(r, 0, 12)
+    e.stun = 10 // Keep the dummy outside melee reach through the whole combo.
+    for (let j = 0; j < hits; j++) {
+      assert.ok(r.skill(0))
+      assert.equal(r.cast.combo, j)
+      advance(r, r.cd[0] + 0.04)
+      assert.equal(e.hp < e.max, j === hits - 1)
+    }
+    advance(r, 1.2)
+    r.skill(0)
+    assert.equal(r.cast.combo, 0)
+  }
+})
+test('wisp projectile follows its locked bearing and a later stun leaves it in flight', () => {
+  const r = game(),
+    e = dummy(r, 1, 12)
+  e.cd = 0
+  advance(r, 0.53)
+  const target = e.cue.target.clone()
+  assert.equal(r.shots.length, 0)
+  r.p.x += 4
+  advance(r, 0.32)
+  assert.equal(r.shots.length, 1)
+  const shot = r.shots[0]
+  const bearing = target.clone().sub(shot.o.position).normalize()
+  assert.ok(bearing.dot(shot.v.clone().normalize()) > 0.99999)
+  assert.notEqual(target.x, r.p.x)
+  e.stun = 1
+  r.step(0.01)
+  assert.equal(r.shots[0], shot)
+})
+test('guard, healing blink and charged equipment have distinct effects', () => {
+  const b = game(7)
+  b.immune = 0
+  b.skill(2)
+  b.harm(65)
+  assert.equal(b.hp, b.max)
+  advance(b, 2.02)
+  assert.equal(b.guard.visible, false)
+  const r = game(8),
+    e = dummy(r)
+  r.hp = r.max * 0.5
+  r.skill(2)
+  assert.ok(Math.abs(r.hp - 0.62 * r.max) < 0.001)
+  r.equip = 1
+  r.skill(4)
+  assert.equal(e.hp, e.max)
+  advance(r, 0.3)
+  assert.ok(e.hp < e.max)
 })

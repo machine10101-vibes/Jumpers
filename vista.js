@@ -41,7 +41,11 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
       [0, 0.94, 1],
       [0.015, 0.41, 1.1],
     ]) {
-      let ring = dirs.map(([dx, dy, dz]) => [x + dx * k + t * r * 0.25, y + dy + depth * t, z + dz * k])
+      let ring = dirs.map(([dx, dy, dz]) => [
+        x + dx * k + t * r * 0.25,
+        y + dy + depth * t,
+        z + dz * k,
+      ])
       if (prev)
         for (let j = 0; j < count; j++) {
           let q = (j + 1) % count
@@ -121,7 +125,8 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
     const y = 6 + rand() * 27 + Math.sin(a * 5) * 7
     cliff(x, z, 11 + rand() * 11, y, y + 21)
     if (stage === 0 || stage === 2 || stage === 4)
-      for (let k = 0; k < 2; k++) tree(x + rand() * 14 - 7, y - 0.7, z + rand() * 14 - 7, 3 + rand() * 9)
+      for (let k = 0; k < 2; k++)
+        tree(x + rand() * 14 - 7, y - 0.7, z + rand() * 14 - 7, 3 + rand() * 9)
   }
   for (let j = 0; j < 7; j++) {
     let a = (tau * j) / 7 + 0.45,
@@ -167,10 +172,11 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
   batch()
   bake(g)
 }
-export function floorMaterial() {
+export function floorMaterial(stage) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true })
   mat.userData.temp = true
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.biome = { value: stage }
     shader.vertexShader =
       'varying vec3 terrain;\n' +
       shader.vertexShader.replace(
@@ -179,7 +185,7 @@ export function floorMaterial() {
       )
     shader.fragmentShader =
       `
- varying vec3 terrain;
+ varying vec3 terrain; uniform float biome;
  float hash21(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
  float wash(vec2 p){vec2 f=fract(p);f=f*f*(3.-2.*f);p=floor(p);
  return mix(mix(hash21(p),hash21(p+vec2(1,0)),f.x),mix(hash21(p+vec2(0,1)),hash21(p+1.),f.x),f.y);}
@@ -192,7 +198,20 @@ export function floorMaterial() {
  float n=wash(q*.23)*.6+wash(q*.54)*.24+wash(q*1.72)*.1+wash(q*3.5)*.06;
  float patches=smoothstep(.47,.51,n)+smoothstep(.66,.68,n);
  diffuseColor.rgb*=.57+.45*patches+.13*wash(q*7.);
- diffuseColor.rgb*=mix(vec3(.58,.65,.93),vec3(1.),smoothstep(-.2,.4,terrain.y+n));
+ diffuseColor.rgb*=mix(vec3(.65,.72,1.),vec3(1.),smoothstep(-.2,.4,terrain.y+n));
+ if(biome<.5){
+    float path=abs(q.x-7.*sin(q.y*.12)-3.);
+    float trail=1.-smoothstep(1.8,2.04,path+.44*n);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.66,.48)*(.86+.2*n),trail);
+    diffuseColor.rgb+=vec3(.12,.21,.001)*smoothstep(.58,.72,n);
+ }else if(biome>2.5&&biome<3.5||biome>4.5){
+    vec2 cell=abs(fract(q/6.)-.5)*6.;
+    float joint=min(cell.x,cell.y);
+    diffuseColor.rgb*=.54+.5*smoothstep(.027,.07,joint);
+    float border=abs(max(abs(q.x),abs(q.y))-33.);
+    diffuseColor.rgb+=vec3(1.,.19,.015)*(1.-smoothstep(.095,.53,border));
+    if(biome>4.5)diffuseColor.rgb+=vec3(.02,.45,.72)*(1.-smoothstep(.013,.05,joint));
+ }
  `,
       )
   }

@@ -35,6 +35,17 @@ Click the field to capture the mouse. Escape releases it. The simulation pauses 
 - **Kestrel** tracks targets in a broad cone, splits shots, vaults and showers an area with arrows.
 - **Wraith** gets critical hits from stealth or behind a foe. Execution resets on a kill.
 - **Foundry** switches between a rotor cannon and explosive shells with independent equipment slots. Bulldoze and Shock Piston clear space.
+- **Lancer** links two spear cuts to a piercing wave. Jet Vault clears incoming strikes and Maelstrom ends in a slam.
+- **Comet** fires explosive shells, lays a line of blasts, uses recoil to escape and pulses a rail beam.
+- **Vesper** flings twin crescents every fourth attack. Move while dashing to choose the escape direction. Nightfall cuts six times.
+- **Bastion** follows two hammer swings with a shockwave. Raise the shield to block damage for two seconds or break the ground in front of you.
+- **Orbit** pairs two star bolts with a gravity well, healing blink and delayed implosion.
+
+Hold the primary attack to chain strikes. A cyan ring fills during windup. Adjust your aim before it fills. Gold brackets mark an assisted target. Melee combos reset after a short break. You can move while aiming.
+
+When an enemy winds up, watch for a red sightline, a circle or a lane. Once the warning locks, leave it before the fill reaches the edge. You can jump over ground strikes. Move sideways out of beam lanes. A stun or stealth can break an enemy windup. Projectiles already in flight keep moving.
+
+In the hangar or pause menu, cycle Graphics. High uses the display resolution. Ultra renders at up to 1.5 times that resolution per axis. Both stay within a 3840-pixel long edge and an 8.3-megapixel budget. Adaptive lowers resolution and disables dynamic shadows under load. The interface stays sharp in every mode.
 
 Hunt crawlers, airborne hunters and artillery constructs. Jump over ground warnings or leave the marked area. Cinder and Frost elites burn and slow you. Recover by avoiding damage. Kills grant gold and experience. Spend gold on chests, three-choice markets and drones. Shrines give two items and summon three elites.
 
@@ -45,7 +56,8 @@ Follow the orange beacon, activate the gate and hold the perimeter for 27 cumula
 ## Project layout
 
 - `main.js` handles the hangar, inputs, audio and menus.
-- `run.js` owns run state, skills, AI, loot and transitions.
+- `run.js` owns run state, enemy attacks, loot and transitions.
+- `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts.
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
 - `world.js`, `foes.js` and `models.js` build and animate the 3D scene.
 - `hud.js`, `icons.js` and `style.css` draw the interface.

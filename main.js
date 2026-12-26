@@ -19,6 +19,8 @@ function createRenderer() {
   }
 }
 const renderer = createRenderer()
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFShadowMap
 const cam = new T.PerspectiveCamera(36, 1, 0.05, 240)
 const touch = navigator.maxTouchPoints > 0
 document.body.classList.toggle('touch', touch)
@@ -35,18 +37,44 @@ let scene,
   stick,
   modal = false
 const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, false] }
+const presets = ['High', 'Ultra', 'Adaptive']
+let preset = 0
+try {
+  preset = Math.max(0, presets.indexOf(localStorage.getItem('jumpers.graphics')))
+} catch {}
+const qualityName = () => 'Graphics · ' + presets[preset]
+$('graphics').textContent = qualityName()
+function cycleQuality() {
+  preset = (preset + 1) % presets.length
+  try {
+    localStorage.setItem('jumpers.graphics', presets[preset])
+  } catch {}
+  $('graphics').textContent = qualityName()
+  quality = 1
+  slowFrames = fastFrames = 0
+  resize()
+}
+$('graphics').onclick = cycleQuality
 let quality = 1,
   slowFrames = 0,
   fastFrames = 0
 function resize() {
   let w = innerWidth,
     h = innerHeight
-  renderer.setPixelRatio(quality * Math.min(devicePixelRatio, 1.65, 2000 / w))
+  const cap = Math.min(
+    3840 / Math.max(w, h),
+    Math.sqrt(8294400 / (w * h)),
+    renderer.capabilities.maxTextureSize / Math.max(w, h),
+  )
+  const native = Math.min(devicePixelRatio, cap)
+  const ratio = preset === 1 ? Math.min(cap, 1.5 * devicePixelRatio) : quality * native
+  renderer.shadowMap.enabled = preset !== 2 || quality > 0.8
+  renderer.setPixelRatio(ratio)
   renderer.setSize(w, h, false)
   cam.aspect = w / h
   cam.updateProjectionMatrix()
-  $('overlay').width = w
-  $('overlay').height = h
+  $('overlay').width = Math.floor(w * native)
+  $('overlay').height = Math.floor(h * native)
 }
 window.addEventListener('resize', resize)
 function tone(f = 330, d = 0.12, v = 0.04, type = 'sine', end = f * 0.55) {
@@ -86,6 +114,7 @@ function portraits() {
   camera.lookAt(0, 1.94, 0)
   kits.forEach((k, i) => {
     let m = pilot(i)
+    if (i === 4) m.guns[0].visible = false
     s.add(m.root)
     renderer.render(s, camera)
     button(
@@ -106,9 +135,9 @@ function select(i) {
   if (model) dispose(model.root)
   model = pilot(i, config.alt)
   scene.add(model.root)
-  angle = -0.35
+  angle = i === 7 ? 0.26 : i === 4 ? -0.09 : -0.35
   Array.from($('portraits').children).forEach((b, j) => b.classList.toggle('active', i === j))
-  $('index').textContent = '0' + (i + 1) + ' / 04'
+  $('index').textContent = '0' + (i + 1) + ' / ' + String(kits.length).padStart(2, '0')
   $('title').innerHTML = '<h2>' + k.name + '</h2><small>' + k.role + '</small>'
   $('bio').textContent = k.desc
   details()
@@ -229,6 +258,7 @@ function clear() {
   drag = stick = null
   if (!run) return
   run.keys.clear()
+  run.buffer.clear()
   run.joy = [0, 0]
   $('stick').firstChild.style.transform = ''
 }
@@ -255,7 +285,7 @@ function close() {
 function controls() {
   popup(
     'Controls',
-    '<p><strong>WASD</strong> Move &nbsp; · &nbsp; <strong>Space</strong> Jump &nbsp; · &nbsp; <strong>F</strong> Sprint<br>Move the mouse to aim. Click the field to capture it or drag to look. Escape releases it.<br><strong>M1 / M2</strong> Fire / secondary &nbsp; · &nbsp; <strong>Shift</strong> Utility<br><strong>R</strong> Special &nbsp; · &nbsp; <strong>Q</strong> Equipment &nbsp; · &nbsp; <strong>E</strong> Interact<br><strong>Tab</strong> Inventory &nbsp; · &nbsp; <strong>P</strong> Pause</p><p>On touchscreens, push the stick fully to sprint. Drag the field to aim and hold the skill buttons to attack.</p><p>Follow the orange beacon. Defeat its guardian and stay inside the dome to charge it. Use the gate again to travel. On stage five, set the route at an outer prong before activation.</p>',
+    '<p><strong>WASD</strong> Move &nbsp; · &nbsp; <strong>Space</strong> Jump &nbsp; · &nbsp; <strong>F</strong> Sprint<br>Move the mouse to aim. Click the field to capture it or drag to look. Escape releases it.<br><strong>M1 / M2</strong> Fire / secondary &nbsp; · &nbsp; <strong>Shift</strong> Utility<br><strong>R</strong> Special &nbsp; · &nbsp; <strong>Q</strong> Equipment &nbsp; · &nbsp; <strong>E</strong> Interact<br><strong>Tab</strong> Inventory &nbsp; · &nbsp; <strong>P</strong> Pause</p><p>On touchscreens, push the stick fully to sprint. Drag the field to aim and hold the skill buttons to attack.</p><p>Aim as the cyan ring fills. Hold Fire for combos. Bright red ground marks lock in place before impact. Sidestep beam lanes and jump over circles.</p><p>High uses native resolution, Ultra supersamples where possible, and Adaptive scales to frame time.</p><p>Follow the orange beacon. Defeat its guardian and stay inside the dome to charge it. Use the gate again to travel. On stage five, set the route at an outer prong before activation.</p>',
     [['Back', run ? pause : null, true]],
   )
 }
@@ -272,6 +302,13 @@ function pause() {
   popup('Paused', run.inventory(), [
     ['Resume', lock, true],
     ['Controls', controls],
+    [
+      qualityName(),
+      () => {
+        cycleQuality()
+        pause()
+      },
+    ],
     [
       'Audio · ' + (sound ? 'On' : 'Off'),
       () => {
@@ -347,7 +384,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (['Escape', 'KeyP', 'Tab'].includes(e.code)) return pause()
   if (e.code === 'Space') e.preventDefault()
-  run.keys.add(e.code)
+  run.press(e.code)
   if (e.code === 'KeyE') run.interact()
 })
 window.addEventListener('keyup', (e) => run?.keys.delete(e.code))
@@ -364,7 +401,7 @@ canvas.onpointerdown = (e) => {
   if (!run) return
   if (e.pointerType === 'mouse') {
     lock()
-    run.keys.add(e.button === 2 ? 'M2' : 'M1')
+    run.press(e.button === 2 ? 'M2' : 'M1')
   }
 }
 window.addEventListener('pointercancel', () => clear())
@@ -400,7 +437,8 @@ function joystick(e) {
     y = ((e.clientY - r.y) / r.height) * 2 - 1
   let len = Math.max(1, Math.hypot(x, y))
   run.joy = [x / len, -y / len]
-  $('stick').firstChild.style.transform = 'translate(' + (x / len) * 4 + 'rem,' + (y / len) * 4 + 'rem)'
+  $('stick').firstChild.style.transform =
+    'translate(' + (x / len) * 4 + 'rem,' + (y / len) * 4 + 'rem)'
 }
 $('stick').onpointerdown = (e) => {
   stick = e.pointerId
@@ -420,7 +458,7 @@ $('hud').onpointerdown = (e) => {
   if (!b || !run || modal) return
   let key = b.dataset.key
   b.setPointerCapture(e.pointerId)
-  run.keys.add(key)
+  run.press(key)
   b.onlostpointercapture = () => run?.keys.delete(key)
   if (key === 'KeyE') run.interact()
 }
@@ -430,7 +468,7 @@ function loop(now) {
   if (!modal) {
     time += dt
     // Only scale the WebGL buffer. Overlay and text stay at display resolution.
-    if (run) {
+    if (run && preset === 2) {
       slowFrames = dt > 0.046 ? slowFrames + 1 : Math.max(0, slowFrames - 1)
       fastFrames = dt < 0.02 ? fastFrames + 1 : 0
       if (slowFrames >= 9 && quality > 0.56) {
