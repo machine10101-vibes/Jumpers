@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { LIMIT, START, clearings, gateSite, height, routes, clearPath } from './terrain.js'
 // Exercise actual game logic with rendering, sound and input surfaces stubbed.
 const noop = () => {}
 const context = new Proxy(
@@ -463,4 +464,165 @@ test('the lance finisher connects once if the tip has already passed a close ene
   assert.ok(e.hp < e.max)
   assert.equal(r.numbers.length, 1)
   assert.equal(behind.hp, behind.max)
+})
+
+test('expanded regions have 3x the playable area, walkable grades and level gate arenas', () => {
+  assert.ok(Math.abs((2 * LIMIT) ** 2 - 3 * 78 ** 2) < 1e-7)
+  for (let i = 0; i < 6; i++) {
+    let lo = Infinity,
+      hi = -Infinity
+    for (let x = -67; x <= 67; x += 2)
+      for (let z = -67; z <= 67; z += 2) {
+        const y = height(x, z, i)
+        lo = Math.min(lo, y)
+        hi = Math.max(hi, y)
+        for (const [u, v] of [
+          [x + 1, z],
+          [x, z + 1],
+        ])
+          assert.ok(Math.abs(height(u, v, i) - y) < 1.2)
+      }
+    assert.ok(hi - lo > 17)
+    for (const [x, z] of clearings(i)) {
+      const y = height(x, z, i)
+      for (let a = 0; a < 2 * Math.PI; a += 0.13) {
+        // Full 13 m charging dome plus 2 m of random gate displacement.
+        assert.ok(Math.abs(height(x + 15 * Math.cos(a), z + 15 * Math.sin(a), i) - y) < 0.05)
+      }
+      assert.ok(clearPath({ x, y, z }, { x: x + 12, y, z }, i, 1, 1))
+    }
+    for (const {
+      from: [x, z],
+    } of routes(i).pads) {
+      for (let a = 0; a < 2 * Math.PI; a += 0.2)
+        assert.ok(
+          Math.abs(height(x + 2 * Math.cos(a), z + 2 * Math.sin(a), i) - height(x, z, i)) < 0.05,
+        )
+    }
+  }
+})
+
+test('each portal can move between five sites without changing the terrain', () => {
+  for (let i = 0; i < 5; i++) {
+    const sites = clearings(i)
+    assert.equal(new Set(sites.map(([x, z]) => x + ',' + z)).size, 5)
+    sites.forEach(([x, z], j) => {
+      const [u, v] = gateSite(i, () => (j + 0.5) / sites.length)
+      assert.ok(Math.hypot(u - x, v - z) <= 2)
+      assert.ok(Math.max(Math.abs(u), Math.abs(v)) + 13 < LIMIT)
+      assert.ok(Math.hypot(u, v - START) > 40)
+    })
+  }
+})
+
+test('ridges screen each gate at spawn while high ground reveals its sparks', () => {
+  for (let i = 0; i < 5; i++) {
+    const summits = routes(i).caches.map(([x, z]) => ({ x, z, y: height(x, z, i) + 4 }))
+    for (const [x, z] of clearings(i)) {
+      const distance = Math.hypot(x, z - START)
+      const camera = {
+        x: (-x * 7.4) / distance,
+        y: height(0, START, i) + 4.1,
+        z: START - ((z - START) * 7.4) / distance,
+      }
+      for (let a = 0; a < Math.PI * 2; a += 0.5) {
+        const gate = { x: x + 2 * Math.cos(a), y: height(x, z, i), z: z + 2 * Math.sin(a) }
+        assert.equal(clearPath(camera, gate, i, 0, 4.2), false)
+        assert.ok(summits.some((view) => clearPath(view, gate, i, 0, 10)))
+      }
+    }
+  }
+})
+
+test('all 36 launches clear the ground, and both summit caches reward exactly once per region', () => {
+  const r = game(4)
+  for (let i = 0; i < 6; i++) {
+    if (i) {
+      r.stage = i
+      r.enter()
+    }
+    assert.equal(r.p.z, START)
+    assert.equal(r.pads.length, 6)
+    assert.ok(r.objects.length >= 45)
+    for (const { p } of r.objects) {
+      assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) <= LIMIT)
+      assert.equal(p.y, r.ground(p.x, p.z))
+    }
+    for (const [index, pad] of r.pads.entries()) {
+      r.p.copy(pad.p)
+      if (index % 2 === 0) r.interact()
+      else {
+        r.keys.add('Space')
+        r.move(0.02)
+        r.keys.clear()
+      }
+      assert.ok(r.flight)
+      for (let j = 0; r.flight && j < 150; j++) {
+        r.move(0.02)
+        assert.ok(r.p.y >= r.ground(r.p.x, r.p.z) - 1e-5)
+      }
+      assert.equal(r.flight, null)
+      assert.ok(r.p.distanceTo(pad.goal) < 1e-6)
+    }
+    const caches = r.objects.filter((o) => o.type === 'Cache')
+    assert.equal(caches.length, 2)
+    for (const cache of caches) {
+      const before = r.inv[cache.reward],
+        enemies = r.live.length
+      r.p.copy(cache.p)
+      r.interact()
+      r.interact()
+      assert.equal(r.inv[cache.reward], before + 1)
+      assert.equal(r.live.length, enemies + 2)
+      assert.ok(r.live.slice(-2).every((e) => e.elite))
+    }
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        r.p.set(x * 70, 0, z * 70)
+        r.move(0.02)
+        assert.equal(r.p.x, x * LIMIT)
+        assert.equal(r.p.z, z * LIMIT)
+      }
+  }
+})
+
+test('moving an undiscovered gate leaves both HUD and terrain map unchanged', async () => {
+  const { draw } = await import('./hud.js')
+  const { chart } = await import('./atlas.js')
+  const r = game()
+  r.move(0.02)
+  const original = document.querySelector
+  function capture(x, z) {
+    r.gate.set(x, r.ground(x, z), z)
+    const calls = [],
+      ui = {}
+    r.$ = (id) => (ui[id] ??= { style: {} })
+    r.ctx = new Proxy(
+      {
+        canvas: context.canvas,
+        createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      },
+      { get: (target, key) => target[key] ?? ((...args) => calls.push([key, ...args])) },
+    )
+    document.querySelector = () => ({ getContext: () => r.ctx })
+    draw(r)
+    chart(
+      r,
+      (_title, html) => {
+        ui.map = html
+      },
+      noop,
+      noop,
+    )
+    return { calls, ui }
+  }
+  try {
+    const first = capture(-48, 43)
+    assert.deepEqual(capture(48, -45), first)
+    assert.deepEqual(capture(-8, -42), first)
+    assert.doesNotMatch(first.ui.map, /gate|teleporter|waypoint/i)
+    assert.equal(first.ui.prompt.innerHTML, '')
+  } finally {
+    document.querySelector = original
+  }
 })

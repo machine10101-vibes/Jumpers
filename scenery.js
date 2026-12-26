@@ -1,3 +1,4 @@
+import { LIMIT, rimDistance } from './terrain.js'
 import * as T from 'three'
 import { V, tau, sides, mesh, group, bake, orb, hoop, rod, cyl, box, rock } from './models.js'
 const { cos, sin, PI, pow, sqrt } = Math
@@ -65,6 +66,7 @@ function rosette(s, x, y, z, size, n, rand, violet = false) {
 }
 
 function garden(g, s, h, rand) {
+  const border = (a, r, y) => polar(a, rimDistance(a, 13) + r - 60, y + 4)
   const count = 8
   for (let j = 0; j < count; j++) {
     const angle = (u) => ((j + u - 0.32) * tau) / count
@@ -73,7 +75,7 @@ function garden(g, s, h, rand) {
     // each supporting fin, framing an open window onto the sky.
     s.patch(52, 7, (u, v) => {
       const r = 60 - 0.85 * sin(PI * v) + 0.6 * cos(tau * u)
-      return [polar(angle(u), r, -5 + v * (5 + sill(u))), pearl, 0.58 + 0.54 * v]
+      return [border(angle(u), r, -5 + v * (5 + sill(u))), pearl, 0.58 + 0.54 * v]
     })
     s.patch(52, 5, (u, v) => {
       const a = angle(u),
@@ -81,7 +83,7 @@ function garden(g, s, h, rand) {
       const lower = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
       const upper = 26 + 3.4 * sin(a * 3)
       return [
-        polar(a, 60 + 3.2 * v - 0.47 * (1 - cut), lower + (upper - lower) * v),
+        border(a, 60 + 3.2 * v - 0.47 * (1 - cut), lower + (upper - lower) * v),
         pearl,
         0.62 + 0.44 * v,
       ]
@@ -91,13 +93,13 @@ function garden(g, s, h, rand) {
         cut = pow(Math.max(0, sin(PI * u)), 0.48),
         y = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
       return [
-        polar(a, 60 - 0.47 * (1 - cut) + v * 4, y - 1.03 * sin(v * PI)),
+        border(a, 60 - 0.47 * (1 - cut) + v * 4, y - 1.03 * sin(v * PI)),
         pearl,
         0.65 + 0.32 * cos(v * PI),
       ]
     })
     s.patch(52, 5, (u, v) => [
-      polar(angle(u), 60 + 0.6 * cos(tau * u) + v * 4, sill(u) + 0.65 * sin(v * PI)),
+      border(angle(u), 60 + 0.6 * cos(tau * u) + v * 4, sill(u) + 0.65 * sin(v * PI)),
       pearl,
     ])
     // Sunken leaf beds with a narrow cream border and shadowed lower rim.
@@ -106,7 +108,7 @@ function garden(g, s, h, rand) {
         a = angle(k),
         mid = (sill(k) + 0.3) * 0.5
       const dy = (sill(k) - 2.92) * pow(sin(u * PI), 0.38) * 0.5
-      return polar(
+      return border(
         a,
         58.18 + 0.6 * cos(tau * k) + 0.38 * sin(PI * v) + offset,
         mid + (2 * v - 1) * dy,
@@ -142,15 +144,15 @@ function garden(g, s, h, rand) {
     const a = angle(0)
     s.patch(35, 6, (u, v) => {
       const phi = a + u * 0.51,
-        r = 61 - 43 * u
+        r = rimDistance(phi, 14) * (1 - u) + 18 * u
       const w = (v - 0.5) * (1.45 + 7.4 * pow(1 - u, 3) + u * 1.57)
-      const p = polar(phi, r, 18.8 + 9 * sin(u * PI * 0.67) - 0.44 * sin(PI * v))
+      const p = polar(phi, r, 22.8 + 4.38 * sin(u * PI * 0.67) - 0.44 * sin(PI * v))
       p.x += cos(phi) * w
       p.z += sin(phi) * w
       return [p, pearl, 0.78 + 0.27 * sin(PI * v)]
     })
     for (let k = 0; k < 3; k++) {
-      let p = polar(a + k * 0.221 + 0.17, 48 + rand() * 3, 0)
+      let p = polar(a + k * 0.221 + 0.17, rimDistance(a + k * 0.221 + 0.17, 6 + rand() * 3), 0)
       const y = h(p.x, p.z)
       if (k !== 2 || j % 2) basin(g, s, p.x, y, p.z, 1.96 + rand() * 2.43, rand)
     }
@@ -161,13 +163,13 @@ function garden(g, s, h, rand) {
     [26, 17.33, '#5b9579', 0.016],
   ])
     hoop(g, c, 0, y, 0, r, t, PI / 2)
-  for (let i = 0; i < 174; i++) {
-    let x = rand() * 88 - 44,
-      z = rand() * 88 - 44
+  for (let i = 0; i < 389; i++) {
+    let x = (rand() - 0.5) * 140,
+      z = (rand() - 0.5) * 140
     if (Math.abs(Math.hypot(x + 7, z) - 26) < 2.8 || Math.abs(Math.hypot(x - 22, z + 4) - 20) < 2.5)
       continue
     const m = Math.max(Math.abs(x), Math.abs(z))
-    rosette(s, x, h(x, z) - 0.08, z, (m > 34 ? 1.62 : 0.59) * (0.35 + rand()), 7, rand)
+    rosette(s, x, h(x, z) - 0.08, z, (m > LIMIT ? 1.62 : 0.59) * (0.35 + rand()), 7, rand)
   }
 }
 function basin(g, s, x, y, z, r, rand) {
@@ -206,7 +208,7 @@ function transit(g, x, y, z, r, angle, tilt, moon = false) {
 function desert(g, s, h, rand) {
   for (let j = 0; j < 15; j++) {
     const a = (j * tau) / 15 - 0.16,
-      r = 47 + rand() * 23
+      r = rimDistance(a, 18 + rand() * 20)
     const p = polar(a, r, -2)
     if (j % 3 === 0) transit(g, p.x, j ? 1 : 6, p.z, j ? 10 + rand() * 11 : 15, -a, j ? 0.69 : 0)
     else {
@@ -234,13 +236,13 @@ function desert(g, s, h, rand) {
   for (let k = 0; k < 3; k++)
     s.patch(144, 10, (u, v) => {
       const a = tau * u,
-        r = 48 + k * 21 + v * 39
+        r = rimDistance(a, 6) + k * 17 + v * 39
       const y = -6 + (9 + 5 * sin(a * 7 + k * 2) + k * 5 + 3 * cos(4 * a)) * sin(v * PI)
       return [polar(a, r, y), '#ffc569', 0.73 + 0.31 * sin(a * 5 - v)]
     })
   for (let i = 0; i < 54; i++) {
     const a = i * 2.4,
-      p = polar(a, 28 + rand() * 18, 0),
+      p = polar(a, rimDistance(a, 3 + rand() * 6), 0),
       y = h(p.x, p.z)
     for (let j = 0; j < 5; j++) {
       const x = p.x + rand() * 3 - 1.5,
@@ -263,8 +265,8 @@ function desert(g, s, h, rand) {
 }
 
 function furnace(g, glow) {
-  const distance = 57,
-    count = 12
+  const distance = 105,
+    count = 22
   for (let i = 0; i < count; i++) {
     const a = (tau * i) / count
     const wall = group(g, ...polar(a, distance, 0).toArray())
@@ -307,7 +309,7 @@ function furnace(g, glow) {
 function moon(g, h, rand, glow) {
   for (let i = 0; i < 7; i++) {
     const a = (tau * i) / 7 + 0.29,
-      p = polar(a, 67, 0)
+      p = polar(a, rimDistance(a, 31), 0)
     transit(g, p.x, 2, p.z, 22 + (i % 3) * 7, -a, -0.28, true)
     for (let k = 0; k < 2; k++)
       hoop(
@@ -324,7 +326,7 @@ function moon(g, h, rand, glow) {
   }
   for (let i = 0; i < 92; i++) {
     const a = i * 2.4,
-      r = 47 + rand() * 45,
+      r = rimDistance(a, 7 + rand() * 43),
       w = 1 + rand() * 6
     const p = polar(a, r, rand() * 48 - 11),
       y = p.y
@@ -338,8 +340,8 @@ function moon(g, h, rand, glow) {
     }
   }
   for (let j = 0; j < 94; j++) {
-    const x = (rand() - 0.5) * 84,
-      z = (rand() - 0.5) * 84
+    const x = (rand() - 0.5) * 142,
+      z = (rand() - 0.5) * 142
     for (let k = 0; k < 12; k++) {
       const dx = x + rand() * 3,
         dz = z + rand() * 2
@@ -444,13 +446,22 @@ function fields(g, s, h, rand, glow) {
     }
   }
   for (let j = 0; j < 26; j++) {
-    const p = polar(2.4 * j, 44 + rand() * 11, 0)
+    const p = polar(2.4 * j, rimDistance(2.4 * j, 5 + rand() * 9), 0)
     flower(p.x, p.z, 7 + rand() * 16, j % 3 === 0)
   }
-  for (let j = 0; j < 106; j++) {
-    const x = rand() * 83 - 41,
-      z = rand() * 83 - 41
-    rosette(s, x, h(x, z) - 0.06, z, 0.32 + rand() * (Math.abs(x) > 32 ? 1.8 : 0.54), 6, rand, true)
+  for (let j = 0; j < 243; j++) {
+    const x = (rand() - 0.5) * 139,
+      z = (rand() - 0.5) * 139
+    rosette(
+      s,
+      x,
+      h(x, z) - 0.06,
+      z,
+      0.32 + rand() * (Math.abs(x) > LIMIT ? 1.8 : 0.54),
+      6,
+      rand,
+      true,
+    )
     if (j % 3 === 0) flower(x, z, 0.44 + rand() * 0.64, false)
   }
   return flower

@@ -1,3 +1,5 @@
+import { height, HALF, STEPS, LIMIT, rimDistance, elevations } from './terrain.js'
+export { height }
 import { landmarks } from './scenery.js'
 import { horizon, floorMaterial, skyMaterial } from './vista.js'
 import * as T from 'three'
@@ -135,19 +137,10 @@ export const regions = [
   ['Vesper Fields', '#7c4ab4', '#ffb8be', '#77468c', '#823c79', '#ff93ae', '#38254f', '#4a306c'],
   ['The Hollow Moon', '#030519', '#122756', '#092147', '#2e4d70', '#536f94', '#181c41', '#2b2a64'],
 ]
-export function height(x, z, i) {
-  let f = i + 1
-  return (
-    [0.36, 0.77, 1, 0.052, 1, 0.042][i] *
-    (2.13 * Math.sin(0.119 * x + f) * Math.cos(0.142 * z) +
-      0.76 * Math.sin(0.228 * z + 0.1 * x + f) +
-      0.62 * Math.cos(x * 0.23 - z * 0.06))
-  )
-}
 export function landscape(scene, i) {
   let [, sky, haze, fog, soil, leaf, stone, trunk] = regions[i],
     h = (x, z) => height(x, z, i)
-  scene.fog = new T.FogExp2(fog, [0.008, 0.012, 0.014, 0.009, 0.014, 0.009][i])
+  scene.fog = new T.FogExp2(fog, [0.0064, 0.0085, 0.01, 0.0075, 0.009, 0.007][i])
   const night = i === 3 || i === 5
   const key = light(
     scene,
@@ -161,15 +154,15 @@ export function landscape(scene, i) {
   fill.position.set(3, 2, 5)
   fill.intensity = night ? 0.86 : 0.51
   key.castShadow = true
-  key.position.set(-45, 54, -23)
+  key.position.set(-81, 97, -41)
   key.shadow.mapSize.set(2048, 2048)
   Object.assign(key.shadow.camera, {
-    left: -54,
-    right: 54,
-    top: 54,
-    bottom: -54,
+    left: -96,
+    right: 96,
+    top: 96,
+    bottom: -96,
     near: 1,
-    far: 156,
+    far: 244,
   })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.bias = -0.00027
@@ -178,10 +171,10 @@ export function landscape(scene, i) {
   const tick = (scene.userData.tick = { value: 0 })
   const bg = skyMaterial(i, sky, haze, tick)
   bg.userData.temp = true
-  let dome = mesh(scene, new T.SphereGeometry(180, 36, 22), bg, 0, 0, 0)
+  let dome = mesh(scene, new T.SphereGeometry(226, 36, 22), bg, 0, 0, 0)
   dome.geometry.userData.baked = true
   dome.renderOrder = 5
-  let geo = new T.PlaneGeometry(132, 132, 138, 138).rotateX(-PI / 2),
+  let geo = new T.PlaneGeometry(HALF * 2, HALF * 2, STEPS, STEPS).rotateX(-PI / 2),
     pos = geo.attributes.position,
     colors = []
   for (let j = 0; j < pos.count; j++) {
@@ -191,7 +184,7 @@ export function landscape(scene, i) {
       new T.Color(leaf),
       0.065 + 0.063 * Math.sin(x * 0.42 + Math.sin(z * 0.45)),
     )
-    pos.setY(j, h(x, z))
+    pos.setY(j, elevations(i)[j])
     colors.push(...c.toArray())
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -212,6 +205,8 @@ export function landscape(scene, i) {
       [-42, 8, 10, 1.31],
       [24, 43, 16, 0.39],
     ]) {
+      x *= 1.74
+      z *= 1.74
       let y = h(x, z) + r * 0.56
       hoop(g, rim, x, y, z, r, 0.096, 0, angle)
       hoop(g, stone, x, y, z, r * 0.89, 0.031, 0, angle)
@@ -246,7 +241,7 @@ export function landscape(scene, i) {
     // Break up the skyline and move tree clusters into the midground.
     for (let j = 0; j < 26; j++) {
       const a = (tau * j) / 26,
-        r = 32 + rand() * 6,
+        r = rimDistance(a, 5 + rand() * 6),
         x = Math.sin(a) * r,
         z = Math.cos(a) * r,
         y = h(x, z),
@@ -274,7 +269,7 @@ export function landscape(scene, i) {
         const x = 22 * a,
           z = 17 * b
         for (let j = -1; j < 2; j += 2) {
-          box(g, stone, x + 4 * j, h(x, z) + 4, z, 1.15, 11, 2)
+          box(g, stone, x + 4 * j, h(x, z) + 2.5, z, 1.15, 14, 2)
           box(g, ice, x + 4 * j, h(x, z) + 5, z + 1.02, 0.11, 3, 0.07)
         }
         box(g, stone, x, h(x, z) + 9.3, z, 10.8, 1.46, 2.6)
@@ -300,16 +295,16 @@ export function landscape(scene, i) {
   // Ground cover and windblown motes in one vertex buffer.
   let data = [],
     rgb = []
-  for (let n = 0; n < [4400, 0, 2900, 0, 4300, 0][i]; n++) {
-    let x = rand() * 84 - 42,
-      z = rand() * 84 - 42,
+  for (let n = 0; n < [9400, 0, 6900, 0, 9100, 0][i]; n++) {
+    let x = (rand() - 0.5) * (LIMIT + 2) * 2,
+      z = (rand() - 0.5) * (LIMIT + 2) * 2,
       y = h(x, z) - 0.04
     if (
       !i &&
       (Math.abs(Math.hypot(x + 7, z) - 26) < 2.5 || Math.abs(Math.hypot(x - 22, z + 4) - 20) < 2.2)
     )
       continue
-    if (i && n % 8 === 0) {
+    if (i && n % 16 === 0) {
       rock(g, pick([leaf, stone, soil]), x, y, z, 0.1 + rand() * 0.34, rand() * 0.37, 0.22)
       continue
     }
@@ -379,7 +374,7 @@ export function landscape(scene, i) {
   dust.setAttribute(
     'position',
     new T.Float32BufferAttribute(
-      Array.from({ length: 2700 }, (_, k) => (k % 3 === 1 ? rand() * 17 : rand() * 86 - 43)),
+      Array.from({ length: 7200 }, (_, k) => (k % 3 === 1 ? rand() * 38 : (rand() - 0.5) * 144)),
       3,
     ),
   )
@@ -400,7 +395,7 @@ export function landscape(scene, i) {
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-      transformed.y=mod(position.y+tick*fall*(.93+.26*cos(position.x)),17.);
+      transformed.y=mod(position.y+tick*fall*(.93+.26*cos(position.x)),38.)-10.;
       transformed.x+=sin(position.y+tick*.81)*.53;
     `,
       )
@@ -432,7 +427,6 @@ export function station(type) {
     hoop(g, dark, 0, 2, 0, 1.81, 0.064)
     rock(g, orange, 0, 2, 0, 0.36, 0.91, 0.36)
     glow(g, '#ff3120', 0, 2, 0, 6)
-    cyl(g, orange, 0, 15, 0, 0.037, 30)
   } else if (type === 'Chest') {
     plate(g, dark, 0, 0.63, 0, 1.38, 0.86, 0.96)
     plate(g, c, 0, 0.896, 0, 1.49, 0.423, 1.04)

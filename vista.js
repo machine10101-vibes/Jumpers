@@ -1,3 +1,4 @@
+import { LIMIT, rimDistance } from './terrain.js'
 import * as T from 'three'
 import { V, group, rock, rod, bake, mesh, tau } from './models.js'
 
@@ -119,7 +120,7 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
   }
   for (let j = 0; j < 32; j++) {
     const a = ((j + 0.23) * tau) / 32,
-      range = 62 + rand() * 24,
+      range = rimDistance(a, 28 + rand() * 18),
       x = Math.sin(a) * range,
       z = Math.cos(a) * range
     const y = 4 + rand() * (stage === 2 ? 21 : 11) + Math.sin(a * 5) * 5
@@ -130,8 +131,8 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
   }
   for (let j = 0; j < 7; j++) {
     let a = (tau * j) / 7 + 0.45,
-      x = Math.sin(a) * 62,
-      z = Math.cos(a) * 62,
+      x = Math.sin(a) * rimDistance(a, 11),
+      z = Math.cos(a) * rimDistance(a, 11),
       y = 27 + rand() * 18
     cliff(x, z, 3 + rand() * 5, y, 9 + rand() * 10, true)
   }
@@ -144,7 +145,10 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
     [9, 53, 10, 14],
     [-30, 46, 8, 8],
   ]) {
-    cliff(x, z, r, y, 24)
+    x *= 1.8
+    z *= 1.8
+    y += 5
+    cliff(x, z, r, y, 38)
     for (let j = 0; j < 5; j++) {
       let xx = x + (rand() - 0.5) * r,
         zz = z + (rand() - 0.5) * r
@@ -154,7 +158,7 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
   }
   for (let j = 0; j < 88; j++) {
     let a = (j * tau) / 88,
-      r = 45 + rand() * 5,
+      r = rimDistance(a, 6 + rand() * 6),
       x = Math.sin(a) * r,
       z = Math.cos(a) * r,
       y = h(x, z)
@@ -164,7 +168,7 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
   if (stage === 2)
     for (let j = 0; j < 17; j++) {
       let a = j * 2.4,
-        r = 27 + rand() * 10,
+        r = rimDistance(a, 2 + rand() * 4),
         x = Math.sin(a) * r,
         z = Math.cos(a) * r
       if (Math.abs(x) > 11) tree(x, h(x, z), z, 6 + rand() * 11)
@@ -193,7 +197,7 @@ export function skyMaterial(stage, sky, haze, tick) {
       `
  varying vec3 v;uniform vec3 sky,haze;uniform float region,tick;
  void main(){
- vec3 d=normalize(v);float h=clamp(d.y,0.,1.);
+ vec3 d=normalize(v-cameraPosition);float h=clamp(d.y,0.,1.);
  vec3 col=mix(haze,sky,smoothstep(-.09,.65,h));
  vec3 sun=normalize(vec3(-.44,.45,-1.));
  float r=length(d-sun);
@@ -263,7 +267,7 @@ export function floorMaterial(stage) {
  }else if(biome<1.5){
    float wave=q.y*11.+.93*sin(q.x*1.9)+n*9.;
    float ripple=sin(wave)*smoothstep(.17,.57,n)*(1.-smoothstep(.7,2.6,fwidth(wave)));
-   float rim=smoothstep(.27,.98,terrain.y*.32+n);
+   float rim=smoothstep(.27,.98,terrain.y*.083+n);
    diffuseColor.rgb=mix(vec3(.73,.086,.008),vec3(1.,.365,.043),rim)*(.88+.18*n+.049*ripple+.095*wash(q*9.));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.66,.25),smoothstep(17.,24.,abs(q.x+7.*sin(q.y*.14))+2.*n));
    glow=vec3(.055,.009,.0)+vec3(1.,.74,.27)*smoothstep(.96,1.,wash(q*14.));
@@ -274,7 +278,7 @@ export function floorMaterial(stage) {
    diffuseColor.rgb*=(.42+.63*smoothstep(.021,.068,joint))*(.74+.29*k+.24*n);
    vec2 p=abs(q);
    float oct=max(max(p.x,p.y),.7071*(p.x+p.y));
-   float track=abs(oct-29.);
+   float track=min(abs(oct-29.),abs(oct-55.));
    float line=min(track,abs(track-1.3));
    float ticks=step(.76,fract((p.x+p.y*.59)*.31))*step(track,1.25);
    float intensity=1.-smoothstep(.06,.17,line)+.48*exp(-2.*line)+.62*ticks;
@@ -293,6 +297,22 @@ export function floorMaterial(stage) {
    diffuseColor.rgb*=mix(vec3(.65,.72,1.),vec3(1.),smoothstep(-.2,.4,terrain.y+n));
    if(biome==2.)glow+=vec3(.65,.84,.96)*smoothstep(.96,1.,wash(q*6.));
  }
+ // Rock strata on steeper inclines, brighter caps and cooler low ground.
+ vec3 nWorld=normalize(cross(dFdx(terrain),dFdy(terrain)));
+ float grade=1.-abs(nWorld.y);
+ float bank=smoothstep(.067,.206,grade+.067*(n-.5));
+ float shelf=smoothstep(.18,.28,fract((terrain.y+.67*n)*.53));
+ vec3 cliff=biome<.5?vec3(.099,.175,.152):biome<1.5?vec3(.39,.086,.051)
+    :biome<2.5?vec3(.098,.15,.32):biome<3.5?vec3(.082,.018,.069)
+    :biome<4.5?vec3(.182,.052,.197):vec3(.026,.06,.153);
+ diffuseColor.rgb*=mix(vec3(.57,.72,.88),vec3(1.1,1.04,.97),smoothstep(-5.,9.,terrain.y));
+ diffuseColor.rgb=mix(diffuseColor.rgb,cliff*(.48+.81*n+.29*shelf),bank*.85);
+ if(biome==2.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.89,1.),smoothstep(7.,13.,terrain.y+2.*n)*(1.-bank));
+ float border=${LIMIT.toFixed(5)}-max(abs(q.x),abs(q.y));
+ float perimeter=(1.-smoothstep(.025,.13,abs(border)))*.85+
+   (1.-smoothstep(.065,.15,abs(border-.54)))*step(.44,fract((q.x+q.y)*.44));
+ glow+=vec3(.21,.86,1.)*perimeter;
+ diffuseColor.rgb*=.48+.52*smoothstep(-2.,.2,border);
  `,
         )
         .replace('#include <opaque_fragment>', 'outgoingLight+=glow;\n#include <opaque_fragment>')
