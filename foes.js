@@ -18,18 +18,25 @@ export function beast(type, stage, elite) {
         ? '#1acfff'
         : boss
           ? ['#d28841', '#cf3b28', '#8accff', '#904cd9', '#f6ac40', '#d9d9ff'][stage]
-          : ['#b44157', '#ff924b', '#9271b6'][type]
+          : ['#bca477', '#ff722e', '#67589a'][type]
   const d = '#201831',
     l = elite === 2 ? '!#83ffff' : '!#fff0a1',
     fire = elite === 2 ? '!#10ddff' : '!#ff373a'
   if (type === 0) {
     orb(p, d, 0, 0, 0, 0.65, 0.43, 0.89)
-    rock(p, c, 0, 0.22, -0.06, 0.89, 0.52, 1.05)
+    orb(p, c, 0, 0.212, -0.067, 0.847, 0.456, 1.01)
+    for (let j = 0; j < 4; j++)
+      rock(p, j === 0 ? '#f3d199' : d, 0, 0.637 - j * 0.041, 0.231 - 0.3 * j, 0.056, 0.083, 0.231)
+    p.userData.legs = []
     for (let s of sides) {
       for (let i = -1; i <= 1; i++) {
-        let a = V(0.76 * s, -0.016, i * 0.53)
-        rod(p, c, V(0, 0.021, i * 0.31), a, 0.145)
-        rod(p, d, a, V(s * 1.03, -0.66, 0.63 * i + 0.18), 0.14, 0.12)
+        const hip = group(p, 0.26 * s, 0, i * 0.322)
+        let a = V(0.561 * s, 0.091, i * 0.23)
+        rod(hip, d, V(), a, 0.136, 0.96)
+        rock(hip, c, a.x, a.y, a.z, 0.132, 0.148, 0.138)
+        rod(hip, d, a, V(s * 0.841, -0.66, 0.33 * i + 0.12), 0.129, 0.1)
+        bake(hip)
+        p.userData.legs.push(hip)
       }
       rod(p, '#ffdfaa', V(s * 0.35, -0.12, 0.55), V(s * 0.241, -0.26, 1.05), 0.113, 0.21)
       orb(p, l, s * 0.221, 0.015, 0.827, 0.124, 0.085, 0.075)
@@ -40,6 +47,22 @@ export function beast(type, stage, elite) {
     hoop(p, c, 0, 0, 0, 0.713, 0.085, 0.32)
     for (let s of sides) rock(p, c, s * 0.624, 0.15, 0, 0.21, 0.676, 0.18, 0, 0, -s * 0.575)
     rock(p, fire, 0, -0.62, 0, 0.135, 0.49, 0.12)
+    for (let j = 0; j < 7; j++) {
+      let a = (tau * j) / 7
+      rock(
+        p,
+        j % 2 ? fire : c,
+        0.32 * Math.sin(a),
+        0.47,
+        0.32 * Math.cos(a),
+        0.069,
+        0.41 + 0.17 * Math.sin(a),
+        0.093,
+        0.3,
+        0,
+        0.14,
+      )
+    }
   } else if (type === 2) {
     cyl(p, d, 0, -0.46, 0, 0.723, 1, 0.6, 6)
     plate(p, c, 0, 0.111, 0, 1.51, 1.09, 0.97)
@@ -81,6 +104,71 @@ export function beast(type, stage, elite) {
           -s * (0.49 + 0.113 * j),
         )
     }
+    const mantle = group(p, 0, 0.64, -0.18)
+    p.userData.mantle = mantle
+    if (stage === 0) {
+      for (let s of sides) {
+        for (let j = 0; j < 4; j++) {
+          rock(
+            mantle,
+            j % 2 ? '#c99554' : '#765334',
+            s * (1.23 + j * 0.29),
+            0.49 - j * 0.123,
+            0.141 - j * 0.1,
+            0.67,
+            0.295,
+            0.82,
+            0.12,
+            0,
+            -s * 0.22,
+          )
+          rod(
+            mantle,
+            '#f9d287',
+            V(s * (1.26 + j * 0.29), 0.37 - j * 0.119, 0.14),
+            V(s * (1.56 + j * 0.36), -0.19 - j * 0.24, 0.28),
+            0.133,
+            0.035,
+          )
+        }
+        rod(p, c, V(s * 0.62, 0.2, 0.41), V(s * 0.36, -0.59, 1.08), 0.196, 0.045)
+      }
+    } else if (stage === 1) {
+      for (let j = 0; j < 4; j++)
+        hoop(mantle, j % 2 ? fire : d, 0, 0.3 + j * 0.33, 0, 1.48 - j * 0.14, 0.072, Math.PI / 2)
+    } else if (stage === 2 || stage === 3) {
+      orb(mantle, c, 0, 0.115, 0, 1.92, 1.036, 1.22)
+      hoop(mantle, l, 0, 0.052, 0, 1.64, 0.038, Math.PI / 2)
+      for (let j = 0; j < 12; j++) {
+        let a = (j * tau) / 12
+        rod(
+          mantle,
+          j % 2 ? c : l,
+          V(Math.sin(a) * 1.53, 0, Math.cos(a) * 0.8),
+          V(Math.sin(a + 0.29) * 1.84, -1.96 + 0.52 * Math.cos(3 * a), Math.cos(a) * 0.94),
+          0.055,
+          0.19,
+        )
+      }
+    } else {
+      for (let j = 0; j < 9; j++) {
+        let a = (tau * j) / 9
+        rock(
+          mantle,
+          j % 3 ? c : l,
+          2.24 * Math.sin(a),
+          0.41 + 2.24 * Math.cos(a),
+          -1,
+          0.18,
+          0.73,
+          0.12,
+          0,
+          0,
+          -a,
+        )
+      }
+    }
+    bake(mantle)
     if (stage > 1) hoop(p, l, 0, 0.95, -0.83, 1.68, 0.028)
     if (stage === 5)
       for (let i = 0; i < 12; i++) {

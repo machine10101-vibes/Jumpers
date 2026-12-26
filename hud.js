@@ -24,46 +24,82 @@ export function draw(r) {
       el._value = str
     }
   }
+
+  html('gold', '<b>$</b><span>' + r.gold + '</span>')
   html(
-    'gold',
-    '$ &nbsp;' + r.gold + (r.drones.length ? '<br><small>' + r.drones.length + ' drones</small>' : ''),
+    'squad',
+    r.drones
+      .map(
+        (d) =>
+          '<div>' +
+          icon(d.healer ? 'plus' : 'cross') +
+          '<span>' +
+          (d.healer ? 'Healing' : 'Gunner') +
+          ' drone</span></div>',
+      )
+      .join(''),
   )
+  const band = Math.min(6, Math.floor(stats.pressure))
+  const hues = ['#489b2f', '#9b9528', '#c0771e', '#af3726', '#ab183d', '#7a2372', '#54227d']
   html(
     'clock',
-    (moon ? 'MOON' : 'STAGE 0' + (stage + 1)) +
-      ' <b>' +
+    '<div class="time"><span>' +
+      (moon ? 'Moon' : 'Stage ' + (stage + 1)) +
+      '</span>' +
+      icon(['easy', 'medium', 'hard'][r.mode]) +
+      '<b>' +
       clock(t) +
-      '</b>' +
-      meter(stats.pressure % 1) +
-      tierNames[Math.min(6, Math.floor(stats.pressure))] +
-      ' <b>Lv. ' +
-      stats.level +
-      '</b>',
+      '<sup>.' +
+      String(Math.floor((t % 1) * 10)) +
+      '</sup></b></div><div class="scale"><span style="background:' +
+      hues[band] +
+      '">' +
+      tierNames[band] +
+      '</span><span style="background:' +
+      hues[Math.min(6, band + 1)] +
+      '">' +
+      (band === 6 ? 'Lv. ' + stats.level : tierNames[band + 1]) +
+      '</span><em style="left:' +
+      Math.round((stats.pressure % 1) * 49) +
+      '%"></em></div>',
   )
-  let goal = moon
-    ? 'Defeat the Regent'
+  let tasks = moon
+    ? ['Defeat the Regent']
     : r.charged
-      ? 'Use the charged gate'
+      ? ['Use the charged gate']
       : !boss
         ? stage === 4
-          ? 'Prongs set the route · ' + (r.planet ? 'Planet' : 'Moon') + '<br>Activate the gate'
-          : 'Find the orange gate'
-        : (r.inside ? 'Charge' : 'Return to dome') +
-          ' · ' +
-          Math.floor(r.charge) +
-          '%<br>' +
-          (boss.hp > 0 ? 'Defeat the guardian' : '✓ Guardian defeated')
-  html('objective', '<strong>' + regions[stage][0] + '</strong>' + goal)
+          ? ['Alignment · ' + (r.planet ? 'Planet' : 'Moon'), 'Activate the gate']
+          : ['Find the teleporter']
+        : [
+            (r.inside ? 'Charge the gate' : 'Enter the dome') + ' (' + Math.floor(r.charge) + '%)',
+            'Defeat the boss',
+          ]
+  html(
+    'objective',
+    '<strong>Objectives</strong>' +
+      tasks
+        .map(
+          (task, i) =>
+            '<div class="' +
+            (i === 0 && boss && !r.charged && !moon ? 'charge' : '') +
+            '"><i>' +
+            (!moon && boss && !r.charged && (i === 0 ? r.charge >= 100 : boss.hp <= 0) ? '✓' : '') +
+            '</i>' +
+            task +
+            '</div>',
+        )
+        .join(''),
+  )
   $('boss').hidden = !boss || boss.hp <= 0
   if (boss)
     html(
       'boss',
-      meter(boss.hp / boss.max) +
+      meter(boss.hp / boss.max, Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.max) +
         lords[stage] +
-        ' &nbsp; ' +
-        Math.max(0, Math.ceil(boss.hp)) +
-        ' / ' +
-        boss.max,
+        '<small>' +
+        regions[stage][0] +
+        '</small>',
     )
   html(
     'vitals',
@@ -101,7 +137,7 @@ export function draw(r) {
   let age = t - r.started
   html(
     'intro',
-    age < 2.65
+    age < 2.65 && !boss
       ? '<small>' +
           (moon
             ? 'FINAL ENCOUNTER'
@@ -135,13 +171,13 @@ export function draw(r) {
   for (let o of r.objects) {
     if (o.used || o.type === 'Gate' || (o.type === 'Prong' && boss)) continue
     let d = p.distanceTo(o.p)
-    if (d > 25) continue
+    if (d > 18) continue
     let q = project(o.p, o.type === 'Chest' ? 1.55 : 2.46)
     if (!q) continue
     let price = r.price(o)
     text(
       ...q,
-      d < 15 ? o.type + (price ? ' $' + price : '') : price ? '$' + price : '◇',
+      d < 9 ? o.type + (price ? ' $' + price : '') : price ? '$' + price : '◇',
       price ? '#ffe58b' : '#a2ffff',
       d < 14 ? 15 : 13,
     )
@@ -192,6 +228,19 @@ export function draw(r) {
       '#ff946e',
       18,
     )
+  }
+  if (!moon && boss && !r.charged) {
+    const q = project(gate, 0.79) || [w * 0.5, h * 0.81]
+    const u = Math.max(0.12 * w, Math.min(0.88 * w, q[0])),
+      v = Math.min(h * 0.8, Math.max(h * 0.31, q[1]))
+    text(u, v - 12 * s, Math.floor(r.charge) + '%', '#fff1dc', 15)
+    c.strokeStyle = '#ff525a'
+    c.lineWidth = 3 * s
+    c.beginPath()
+    c.arc(u, v + 6 * s, 8 * s, Math.PI, tau)
+    c.moveTo(u - 13 * s, v + 7 * s)
+    c.lineTo(u + 13 * s, v + 7 * s)
+    c.stroke()
   }
   let x = w / 2,
     y = h / 2

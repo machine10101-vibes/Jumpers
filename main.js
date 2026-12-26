@@ -35,10 +35,13 @@ let scene,
   stick,
   modal = false
 const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, false] }
+let quality = 1,
+  slowFrames = 0,
+  fastFrames = 0
 function resize() {
   let w = innerWidth,
     h = innerHeight
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65, 2000 / w))
+  renderer.setPixelRatio(quality * Math.min(devicePixelRatio, 1.65, 2000 / w))
   renderer.setSize(w, h, false)
   cam.aspect = w / h
   cam.updateProjectionMatrix()
@@ -113,9 +116,25 @@ function select(i) {
 function details() {
   let d = $('details'),
     k = kits[config.id]
+  $('overview').classList.toggle('active', tab === 2)
   $('skills').classList.toggle('active', !tab)
-  $('load').classList.toggle('active', !!tab)
+  $('load').classList.toggle('active', tab === 1)
   d.replaceChildren()
+  if (tab === 2) {
+    d.innerHTML =
+      '<div class="summary"><strong>' +
+      k.role +
+      '</strong><p>' +
+      k.desc +
+      '</p><p>Base health &nbsp; ' +
+      k.hp +
+      ' HP</p><p>Move speed &nbsp; ' +
+      k.speed +
+      ' m/s</p><p>Equipment &nbsp; ' +
+      gear[config.equip][0] +
+      '</p></div>'
+    return
+  }
   if (!tab)
     for (let [i, [name, text, svg]] of k.skills.entries()) {
       d.insertAdjacentHTML(
@@ -153,6 +172,10 @@ function details() {
       config.alt,
     )
   }
+}
+$('overview').onclick = () => {
+  tab = 2
+  details()
 }
 $('skills').onclick = () => {
   tab = 0
@@ -271,6 +294,9 @@ function lobby() {
   clear()
   if (run) dispose(run.scene)
   run = null
+  quality = 1
+  slowFrames = fastFrames = 0
+  resize()
   $('lobby').hidden = false
   $('hud').hidden = true
   scene = new T.Scene()
@@ -279,8 +305,8 @@ function lobby() {
   options()
   cam.fov = 36
   cam.updateProjectionMatrix()
-  cam.position.set(0, 1.55, 5.94)
-  cam.lookAt(0, 1.24, 0)
+  cam.position.set(0, 1.51, 5.68)
+  cam.lookAt(0, 1.16, 0)
 }
 function lock() {
   if (!touch && !document.pointerLockElement) {
@@ -297,7 +323,8 @@ function start() {
   if (run) dispose(run.scene)
   $('lobby').hidden = true
   $('hud').hidden = false
-  cam.fov = 63
+  cam.clearViewOffset()
+  cam.fov = 59
   cam.updateProjectionMatrix()
   run = new Run(config, { cam, $, tone, popup, lobby, start, touch, lock })
   lock()
@@ -402,12 +429,27 @@ function loop(now) {
   last = now
   if (!modal) {
     time += dt
+    // Only scale the WebGL buffer. Overlay and text stay at display resolution.
+    if (run) {
+      slowFrames = dt > 0.046 ? slowFrames + 1 : Math.max(0, slowFrames - 1)
+      fastFrames = dt < 0.02 ? fastFrames + 1 : 0
+      if (slowFrames >= 9 && quality > 0.56) {
+        quality = Math.max(0.56, quality - 0.15)
+        slowFrames = 0
+        resize()
+      } else if (fastFrames >= 150 && quality < 1) {
+        quality = Math.min(1, quality + 0.08)
+        fastFrames = 0
+        resize()
+      }
+    }
     if (run) {
       run.step(dt)
       renderer.render(run.scene, cam)
     } else {
       pose(model, time)
       model.root.rotation.y = angle + Math.sin(time * 0.68) * 0.088
+      cam.setViewOffset(innerWidth, innerHeight, -0.056 * innerWidth, 0, innerWidth, innerHeight)
       renderer.render(scene, cam)
     }
   }

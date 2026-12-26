@@ -1,3 +1,4 @@
+import { horizon, floorMaterial } from './vista.js'
 import * as T from 'three'
 import {
   V,
@@ -72,12 +73,16 @@ export function light(p, sky, ground, sun, intensity = 2) {
 export function hangar(p) {
   p.background = new T.Color('#0b060e')
   p.fog = new T.FogExp2('#220a18', 0.078)
-  light(p, '#ffe6eb', '#bd6571', '#ffdfbc', 2.1)
-  put(p, new T.PointLight('#ff2320', 53, 9), 1, 2, -2)
+  light(p, '#d8b6ce', '#7b3551', '#ffdeba', 1.91)
+  put(p, new T.PointLight('#ff2024', 34, 9), 1, 2, -2)
   const g = group(p)
   box(g, dark, 0, -0.28, 0, 25, 0.21, 24)
   for (let i = -9; i <= 9; i++) {
-    for (let j = -6; j <= 4; j++) box(g, '#302433', i * 1.21, -0.17, j * 1.23, 1.184, 0.045, 1.21)
+    for (let j = -6; j <= 4; j++) {
+      box(g, '#35212d', i * 1.21, -0.17, j * 1.23, 1.184, 0.045, 1.21)
+      for (let k = 0; k < 6; k++)
+        box(g, dark, i * 1.21, -0.144, j * 1.23 - 0.48 + k * 0.191, 0.79, 0.003, 0.077)
+    }
     box(g, metal, 1.34 * i, 3, -7, 1.31, 9, 0.6)
   }
   for (let s of sides) {
@@ -86,7 +91,7 @@ export function hangar(p) {
       box(g, metal, x, 3, -4.9, 0.99, 8, 1.46)
       box(g, dark, x, 2.3, -4, 0.77, 7, 0.26)
       box(g, orange, x - s * 0.39, 3.17, -3.82, 0.038, 5, 0.09)
-      glow(g, '#ff1125', x - s * 0.39, 2.4, -3.73, 0.95, 7)
+      glow(g, '#ff1125', x - s * 0.39, 2.4, -3.73, 0.7, 7)
       box(g, metal, x, 0.55, -3.71, 1.21, 1.6, 0.99)
       for (let j = 0; j < 4; j++) box(g, dark, x, 0.31 + j * 0.119, -3.2, 0.83, 0.064, 0.03)
       box(g, '!#ff9476', x, 1.08, -3.19, 0.47, 0.052, 0.04)
@@ -95,11 +100,10 @@ export function hangar(p) {
     }
     rod(g, metal, V(0, 6, -3.82), V(2.9 * s, 3, -3.82), 0.32)
     rod(g, orange, V(0, 5.64, -3.55), V(2.81 * s, 2.78, -3.55), 0.035)
-    glow(g, '#ff1020', s * 1.35, 1.35, -2.8, 5, 5, 0.53)
+    glow(g, '#ff1020', s * 1.35, 1.35, -2.8, 5, 5, 0.34)
   }
-  cyl(g, dark, 0, -0.09, 0, 1.59, 0.18, 1, 64)
-  for (let r of [1.1, 1.39, 1.55])
-    hoop(g, r === 1.39 ? '!#ff9c60' : '!#cc3437', 0, 0.008, 0, r, 0.006, PI / 2)
+  cyl(g, '#2e1b28', 0, -0.09, 0, 1.59, 0.18, 1, 64)
+  for (let r of [1.39, 1.55]) hoop(g, r === 1.39 ? '!#a93c43' : '#502739', 0, 0.008, 0, r, 0.006, PI / 2)
   for (let j = 0; j < 80; j++) {
     let a = (tau * j) / 80
     box(
@@ -121,9 +125,9 @@ export function hangar(p) {
   shadow(p, 2.38)
 }
 export const regions = [
-  ['Driftwood Basin', '#52bfdb', '#99e9fb', '#215172', '#185957', '#4e9983', '#133456', '#193858'],
-  ['Ember Shelf', '#b64a53', '#ffcc91', '#995353', '#b96533', '#ffb768', '#4b2a48', '#492c52'],
-  ['Glass Tundra', '#496cc2', '#b6ebff', '#6894c1', '#91b4dd', '#daf8ff', '#364878', '#38577e'],
+  ['Driftwood Basin', '#477eda', '#c5e8ff', '#255aa5', '#173c37', '#347756', '#122552', '#101c36'],
+  ['Ember Shelf', '#b64a53', '#ffcc91', '#9a6345', '#ba8857', '#fce39a', '#4b2a48', '#492c52'],
+  ['Glass Tundra', '#132555', '#6382ae', '#254168', '#829ccc', '#daf8ff', '#364878', '#38577e'],
   ['Ion Depths', '#100e43', '#496ebe', '#2e2469', '#302966', '#a54dda', '#171938', '#291947'],
   ['Vesper Fields', '#7c4ab4', '#ffb8be', '#77468c', '#823c79', '#ff93ae', '#38254f', '#4a306c'],
   ['The Hollow Moon', '#080a29', '#6978c9', '#414683', '#575582', '#becbfb', '#181c41', '#2b2a64'],
@@ -131,16 +135,16 @@ export const regions = [
 export function height(x, z, i) {
   let f = i + 1
   return (
-    1.28 * Math.sin(0.119 * x + f) * Math.cos(0.142 * z) +
-    0.47 * Math.sin(0.228 * z + 0.1 * x + f) +
-    0.38 * Math.cos(x * 0.23 - z * 0.06)
+    2.13 * Math.sin(0.119 * x + f) * Math.cos(0.142 * z) +
+    0.76 * Math.sin(0.228 * z + 0.1 * x + f) +
+    0.62 * Math.cos(x * 0.23 - z * 0.06)
   )
 }
 export function landscape(scene, i) {
   let [, sky, haze, fog, soil, leaf, stone, trunk] = regions[i],
     h = (x, z) => height(x, z, i)
-  scene.fog = new T.FogExp2(fog, 0.021)
-  light(scene, '#efffff', '#9293bf', '#ffe8c2', 1.68)
+  scene.fog = new T.FogExp2(fog, 0.016)
+  light(scene, '#d6e6ff', '#7064a3', '#ffdfa4', 1.44)
   const bg = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -163,6 +167,7 @@ export function landscape(scene, i) {
   bg.userData.temp = true
   let dome = mesh(scene, new T.SphereGeometry(180, 36, 22), bg, 0, 0, 0)
   dome.geometry.userData.baked = true
+  dome.renderOrder = 5
   let geo = new T.PlaneGeometry(104, 104, 86, 86).rotateX(-PI / 2).toNonIndexed(),
     pos = geo.attributes.position,
     colors = []
@@ -170,8 +175,8 @@ export function landscape(scene, i) {
     let x = pos.getX(j),
       z = pos.getZ(j)
     let c = new T.Color(soil)
-      .lerp(new T.Color(leaf), 0.12 + 0.106 * Math.sin(x * 0.42 + Math.sin(z * 0.45)) + 0.06 * rand())
-      .multiplyScalar(0.91 + rand() * 0.14)
+      .lerp(new T.Color(leaf), 0.08 + 0.072 * Math.sin(x * 0.42 + Math.sin(z * 0.45)) + 0.013 * rand())
+      .multiplyScalar(0.98 + rand() * 0.028)
     for (let k = j; k < j + 3; k++) {
       pos.setY(k, h(pos.getX(k), pos.getZ(k)))
       colors.push(...c.toArray())
@@ -180,49 +185,11 @@ export function landscape(scene, i) {
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
   geo.userData.baked = true
-  let floorMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  let floorMat = floorMaterial()
   floorMat.userData.temp = true
   mesh(scene, geo, floorMat)
   let g = group(scene)
-  for (let n = 0; n < 80; n++) {
-    let a = (n * tau) / 80,
-      r = 52 + rand() * 44,
-      x = Math.sin(a) * r,
-      z = Math.cos(a) * r,
-      m = 3 + rand() * 15 + 5 * Math.sin(a * 5)
-    cyl(g, stone, x, m * 0.4 - 5, z, 5 + rand() * 9, m + 10, 0.66, 6, rand() * 0.29, a)
-    cyl(g, soil, x, m * 0.9, z, 5, 1, 0.94, 7)
-    if (n % 7 === 0) {
-      let top = m + 16
-      cyl(g, stone, x * 0.81, top - 4, z * 0.81, 1.2, 8, 4, 7)
-      cyl(g, soil, x * 0.81, top, z * 0.81, 4.8, 0.7, 1.04, 7)
-      for (let j = 0; j < 3; j++)
-        tree(g, x * 0.81 + rand() * 4 - 2, top, z * 0.81 + rand() * 4 - 2, 3 + rand() * 5)
-      if (i === 0 || i === 2)
-        for (let j = 0; j < 3; j++)
-          cyl(
-            g,
-            j ? '!#74c3d7' : '!#c0f5ff',
-            x * 0.756 + j * 0.34,
-            top * 0.5,
-            z * 0.756,
-            0.115 + j * 0.081,
-            top,
-            0.91,
-            6,
-          )
-    }
-  }
-  for (let n = 0; n < 104; n++) {
-    let a = (n * tau) / 104,
-      r = 42.8 + rand() * 6,
-      x = Math.sin(a) * r,
-      z = Math.cos(a) * r,
-      y = h(x, z)
-    rock(g, stone, x, y, z, 3, 2 + rand() * 3, 3.7)
-    if (n % 3 || i === 5) continue
-    tree(g, x, y, z, 6 + rand() * 10)
-  }
+  horizon(scene, i, h, soil, leaf, stone, trunk)
   function tree(o, x, y, z, m) {
     cyl(o, trunk, x, y + m * 0.36, z, m * 0.04, m * 0.84, 0.46, 6)
     for (let k = 0; k < 4; k++) {
@@ -235,6 +202,7 @@ export function landscape(scene, i) {
   }
   // Break up the skyline and move tree clusters into the midground.
   for (let j = 0; j < 26; j++) {
+    if (i === 0 || i === 4) continue
     let a = (tau * j) / 26,
       r = 32 + rand() * 6,
       x = Math.sin(a) * r,
@@ -327,7 +295,33 @@ export function landscape(scene, i) {
         hoop(g, i === 5 ? ice : '!#ffbc76', x, h(x, z) + 6, z, 2.76, 0.025, 0, 0.2)
         rock(g, leaf, x, h(x, z) + 6, z, 0.7, 2.22, 0.7)
       }
-      for (let j = 0; j < 4; j++) tree(g, x + rand() * 8 - 4, h(x, z) + 10, z, 1 + 3 * rand())
+      for (let j = 0; j < 22; j++) {
+        const len = 0.34 + rand() * 2.7,
+          dx = x + rand() * 9.9 - 4.95
+        rod(
+          g,
+          soil,
+          V(dx, h(x, z) + 10, z + 1.29),
+          V(dx + 0.22, h(x, z) + 9 - len, z + 1.36),
+          0.042,
+          0.26,
+          4,
+        )
+        for (let q = 0; q < 4; q++)
+          rock(
+            g,
+            q % 2 ? leaf : soil,
+            dx + rand() * 0.23,
+            h(x, z) + 9.44 - (len * q) / 4,
+            z + 1.37,
+            0.184,
+            0.264,
+            0.113,
+            0.29,
+            0,
+            q % 2 ? 0.4 : -0.43,
+          )
+      }
     }
   bake(g)
   // Ground cover and windblown motes in one vertex buffer.
@@ -341,15 +335,18 @@ export function landscape(scene, i) {
       rock(g, pick([leaf, stone, soil]), x, y, z, 0.1 + rand() * 0.34, rand() * 0.37, 0.22)
       continue
     }
-    let c = new T.Color(n % 14 === 0 ? '#fff3a0' : n % 3 ? leaf : trunk)
-    for (let j = 0; j < 4; j++) {
+    if (Math.sin(x * 0.57) + Math.cos(z * 0.65) < 0.2) continue
+    let c = new T.Color(n % 12 === 0 ? '#efba65' : n % 3 ? leaf : trunk).multiplyScalar(
+      0.6 + rand() * 0.44,
+    )
+    for (let j = 0; j < 8; j++) {
       let dx = x + rand() * 0.39,
         dz = z + rand() * 0.39
       data.push(
-        dx - 0.06,
+        dx - 0.035,
         y,
         dz,
-        dx + 0.06,
+        dx + 0.035,
         y,
         dz,
         dx + rand() * 0.27 - 0.04,
@@ -432,21 +429,48 @@ export function station(type) {
   return bake(g)
 }
 export function shell(p, r) {
-  let m = new T.ShaderMaterial({
+  const m = new T.ShaderMaterial({
     side: T.DoubleSide,
-    transparent: true,
     depthWrite: false,
+    transparent: true,
     blending: T.AdditiveBlending,
-    vertexShader: `varying vec3 n,v;void main(){n=normalMatrix*normal;vec4 q=modelViewMatrix*vec4(position,1.);v=q.xyz;gl_Position=projectionMatrix*q;}`,
-    fragmentShader: `varying vec3 n,v;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(v))),4.);gl_FragColor=vec4(1.,.14,.19,.044+.77*f);}`,
+    uniforms: { tick: { value: 0 } },
+    vertexShader: `varying vec3 n,v,local;void main(){
+ local=position;n=normalMatrix*normal;vec4 q=modelViewMatrix*vec4(position,1.);v=q.xyz;gl_Position=projectionMatrix*q;}`,
+    fragmentShader: `varying vec3 n,v,local;uniform float tick;
+ void main(){
+ float rim=1.-abs(dot(normalize(n),normalize(v)));
+ float a=atan(local.z,local.x);
+ float y=local.y+sin(a*9.+tick)*.077+sin(a*24.+tick*2.)*.035;
+ float streak=pow(max(0.,sin(a*7.+tick+sin(y*3.))),5.);
+ float band=1.-smoothstep(.01,.056,abs(y-1.09));
+ float shear=1.-smoothstep(.02,.14,abs(y-4.-.35*sin(a*4.-tick)));
+ float k=.033+.86*smoothstep(.52,1.,rim)+.64*band+shear*(.25+.7*streak)+streak*.4*smoothstep(8.,12.,y);
+ gl_FragColor=vec4(1.,.082+.37*streak,.19,k);
+ }`,
   })
   m.userData.temp = true
-  for (let j = 0; j < 3; j++) {
-    let y = [1.8, 5.7, 9.7][j],
-      radius = Math.sqrt(r * r - y * y)
-    hoop(p, j === 1 ? '!#ff6b4f' : '!#ff4037', 0, y, 0, radius, 0.002, Math.PI / 2)
+  const sphere = mesh(p, new T.SphereGeometry(r, 72, 44), m)
+  sphere.geometry.userData.baked = true
+  const axis = group(p)
+  cyl(axis, orange, 0, 7, 0, 0.017, 17)
+  hoop(axis, '!#ff5222', 0, 0.32, 0, 1.6, 0.019, Math.PI / 2)
+  for (let i = 0; i < 42; i++) {
+    const a = (tau * i) / 42
+    rock(
+      axis,
+      i % 2 ? '!#ff6547' : '!#ffbf67',
+      Math.cos(a) * 12.7,
+      0.42 + rand() * 1.85,
+      Math.sin(a) * 12.7,
+      0.038,
+      0.29,
+      0.038,
+      0,
+      0,
+      0.55,
+    )
   }
-  let o = mesh(p, new T.SphereGeometry(r, 52, 32), m, 0, 0, 0)
-  o.geometry.userData.baked = true
-  return o
+  bake(axis)
+  return m.uniforms.tick
 }
