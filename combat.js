@@ -78,8 +78,18 @@ export function animatePilot(r, dt) {
   const pitch = aim
     ? Math.atan2(r.p.y + 1.63 - aim.y, Math.hypot(aim.x - r.p.x, aim.z - r.p.z))
     : r.pitch
-  const hold = Math.min(1, Math.max(0, r.fire * 6))
-  pose(r.model, r.t, r.walk, hold, Math.min(1, r.air), r.swap, a, pitch, r.dash)
+  // Face a tracked target with the shoulders while travel and camera stay free.
+  if (a && aim && !a.melee) {
+    const dx = aim.x - r.p.x,
+      dz = aim.z - r.p.z
+    const x = -dx * Math.cos(r.yaw) - dz * Math.sin(r.yaw)
+    const z = dx * Math.sin(r.yaw) - dz * Math.cos(r.yaw)
+    const limit = r.id === 1 ? 1.08 : 0.58
+    const desired = Math.max(-limit, Math.min(limit, Math.atan2(x, z)))
+    const previous = r.model.aimYaw ?? 0
+    r.model.aimYaw = previous + (desired - previous) * (1 - Math.exp(-dt * 29))
+  } else if (r.fire <= 0) r.model.aimYaw = 0
+  pose(r.model, r.t, r, pitch)
   if (!a) return
   if (!a.trail && a.elapsed >= a.wind * 0.53 && (a.melee || (r.id === 6 && a.i === 3))) {
     a.trail = true
@@ -107,11 +117,14 @@ export function animatePilot(r, dt) {
       r.combo = a.combo + 1
       r.side++
     }
-    if (!a.melee) r.fire = 0.254
   }
   while (a.index < a.beats && a.elapsed >= a.wind + a.index * a.interval) {
     const j = a.index++
-    if ((r.id === 8 && a.i === 0) || (r.id === 6 && a.i === 3)) a.hand = j % 2
+    if ((r.id === 8 && a.i === 0) || ((r.id === 6 || r.id === 0) && a.i === 3)) a.hand = j % 2
+    if (!a.melee) {
+      r.fire = 0.254
+      r.fireHand = a.hand
+    }
     release(r, a, muzzle(r, a), j)
     r.stealth = 0
   }
@@ -120,6 +133,13 @@ export function animatePilot(r, dt) {
 
 function pierce(r, muzzle, point, col, damage, width) {
   const line = point.clone().sub(muzzle).normalize()
+  // A thrust can put the weapon tip past a nearby creature before the
+  // energy wave starts. Cover that section too, without a second damage roll.
+  const base = r.p.clone().add(V(0, 1.31, 0))
+  const shaft = muzzle.clone().sub(base)
+  const length = shaft.length()
+  shaft.normalize()
+  if (ranges[r.id] && line.dot(shaft) < 0) line.copy(shaft)
   const tip = muzzle.clone().addScaledVector(line, 72)
   r.beam(muzzle, tip, col, 0.139, 0.186)
   sparks(r, muzzle, col, 0.78)
@@ -127,10 +147,18 @@ function pierce(r, muzzle, point, col, damage, width) {
   for (let e of r.live) {
     let rel = e.p.clone().sub(muzzle),
       along = rel.dot(line)
+    const local = e.p.clone().sub(base)
+    const projection = local.dot(shaft)
+    const close =
+      ranges[r.id] &&
+      projection > 0 &&
+      projection <= length &&
+      local.addScaledVector(shaft, -projection).length() < 1.38 + (e.boss ? 2 : 0)
     if (
-      along > 0 &&
-      along <= 72 &&
-      rel.addScaledVector(line, -along).length() < width + (e.boss ? 2 : 0)
+      close ||
+      (along > 0 &&
+        along <= 72 &&
+        rel.addScaledVector(line, -along).length() < width + (e.boss ? 2 : 0))
     ) {
       sparks(r, e.p.clone(), col, 1.1)
       r.hit(e, damage, 0.86)

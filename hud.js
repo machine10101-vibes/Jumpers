@@ -207,7 +207,8 @@ export function draw(r) {
     let q = project(n.p)
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
-      text(...q, n.dmg, n.crit ? '#ffdd55' : 'white', n.crit ? 25 : 18)
+      const pop = Math.max(0, (n.life - 0.53) / 0.19)
+      text(...q, n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
       c.globalAlpha = 1
     }
   }
@@ -307,5 +308,18 @@ export function draw(r) {
     g.addColorStop(1, 'rgba(255,28,18,' + r.flash * 2 + ')')
     c.fillStyle = g
     c.fillRect(0, 0, w, h)
+    if (r.hitBearing != null) {
+      const bearing = r.hitBearing - r.yaw - Math.PI / 2
+      c.save()
+      c.globalAlpha = Math.min(1, r.flash * 5)
+      c.lineWidth = 4 * s
+      c.strokeStyle = '#ff4b36'
+      c.shadowColor = '#ff1400'
+      c.shadowBlur = 7 * s
+      c.beginPath()
+      c.arc(x, y, h * (0.159 - 0.093 * r.flash), bearing - 0.47, bearing + 0.47)
+      c.stroke()
+      c.restore()
+    }
   }
 }

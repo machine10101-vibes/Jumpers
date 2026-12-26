@@ -295,10 +295,172 @@ test('a hovering enemy between the player and lens clears the view without despa
   assert.ok(e.m.visible)
   e.p.copy(r.cam.position).lerp(r.p, 0.17)
   e.stun = 1
-  r.step(0.02)
-  assert.equal(e.m.visible, false)
+  for (let j = 0; j < 16; j++) {
+    e.phase = (j * Math.PI) / 8
+    r.step(0.02)
+    assert.equal(e.m.visible, false)
+  }
   assert.ok(r.live.includes(e))
   e.p.copy(r.p).add(new T.Vector3(0, 3, -6))
   r.step(0.02)
   assert.ok(e.m.visible)
+})
+
+test('stride responds to actual travel and landing compression settles', () => {
+  const r = game(4)
+  dummy(r, 0, 20)
+  const m = r.model
+  const rest = m.rig.position.y
+  r.keys.add('KeyD')
+  advance(r, 0.36)
+  assert.ok(m.gait.x < -0.9 && Math.abs(m.gait.z) < 0.01)
+  r.keys.clear()
+  r.keys.add('KeyS')
+  advance(r, 0.38)
+  assert.ok(m.gait.z < -0.9)
+  r.keys.clear()
+  r.step(0.02)
+  const stop = m.gait.phase
+  advance(r, 0.22)
+  assert.equal(m.gait.phase, stop)
+  r.keys.add('Space')
+  r.step(0.02)
+  r.keys.clear()
+  advance(r, 0.32)
+  assert.ok(m.gait.air > 0.9)
+  assert.ok(Math.abs(m.legs[0].rotation.x - m.legs[1].rotation.x) > 0.4)
+  advance(r, 0.58)
+  assert.equal(r.air, 0)
+  assert.ok(m.rig.position.y < rest - 0.11)
+  advance(r, 0.42)
+  assert.ok(Math.abs(m.rig.position.y - rest) < 0.035)
+})
+
+test('spear passes continuously through the contact pose and follows through', () => {
+  const r = game(4)
+  const e = dummy(r)
+  e.stun = 3
+  const tip = () => r.model.guns[0].localToWorld(new T.Vector3(0, 0, 1.87))
+  r.skill(0)
+  r.step(r.cast.wind - 0.062)
+  const wind = tip()
+  r.step(0.061)
+  assert.equal(e.hp, e.max)
+  const pre = tip()
+  r.step(0.002)
+  assert.ok(e.hp < e.max)
+  const contact = tip()
+  assert.ok(contact.distanceTo(pre) < 0.13)
+  r.step(0.065)
+  const after = tip()
+  assert.ok(wind.x > contact.x + 0.65 && after.x < contact.x - 0.65)
+})
+
+test('a struck enemy alone flashes and tumbles without moving its hitbox', () => {
+  const r = game()
+  const e = dummy(r),
+    other = r.spawn(0, r.p.x + 4, r.p.z - 3)
+  other.stun = e.stun = 4
+  const surface = (m) => m.visual.children.find((o) => o.material?.isMeshPhongMaterial)
+  const original = surface(e).material
+  assert.equal(surface(other).material, original)
+  const z = e.p.z
+  r.hit(e, 42)
+  advance(r, 0.06)
+  assert.notEqual(surface(e).material, original)
+  assert.equal(surface(other).material, original)
+  assert.equal(e.p.z, z)
+  assert.ok(e.visual.position.z < -0.13)
+  advance(r, 0.24)
+  assert.equal(surface(e).material, original)
+  assert.ok(Math.abs(e.visual.position.z) < 1e-6)
+  r.hit(e, 2e6)
+  const reward = r.gold
+  advance(r, 0.22)
+  assert.ok(!r.live.includes(e) && e.m.parent === r.scene)
+  assert.ok(e.visual.position.z < -0.55)
+  assert.equal(e.p.z, z)
+  advance(r, 0.5)
+  assert.equal(e.m.parent, null)
+  assert.equal(r.gold, reward)
+})
+
+test('damage direction, immunity and the last pose respect simulation time', () => {
+  const r = game(7)
+  dummy(r)
+  r.immune = 0
+  r.harm(18, 1, r.p.clone().add(new T.Vector3(5, 0, 0)))
+  const h = r.model.hurt
+  assert.ok(h.x > 0.99)
+  r.harm(80, 0, r.p.clone().add(new T.Vector3(-5, 0, 0)))
+  assert.equal(r.model.hurt, h)
+  advance(r, 0.06)
+  assert.ok(r.model.rig.position.x > 0.04)
+  advance(r, 0.34)
+  assert.ok(Math.abs(r.model.rig.position.x) < 0.01)
+  let count = 0
+  r.popup = () => count++
+  r.harm(5000)
+  const time = r.t
+  advance(r, 0.43)
+  assert.ok(r.done && r.model.rig.position.y < 0.7)
+  assert.equal(count, 0)
+  advance(r, 0.68)
+  assert.equal(r.t, time)
+  assert.equal(count, 1)
+  assert.equal(r.hp, 0)
+})
+
+test('Kestrel draws toward an offset target and relaxes the string on release', () => {
+  const r = game(1),
+    e = dummy(r, 1, 11)
+  e.stun = 3
+  e.p.x = r.p.x + 6
+  r.pitch = 0
+  r.skill(0)
+  r.step(0.15)
+  assert.equal(r.target, e)
+  assert.ok(r.model.aimYaw < -0.38)
+  const strings = r.model.guns[1].userData.strings
+  assert.ok(strings.every((line) => line.scale.z > 3))
+  r.step(0.077)
+  assert.ok(strings.every((line) => line.scale.z === 1))
+  assert.ok(e.hp < e.max)
+})
+
+test('guardian raises its arms for a slam and drives them down on the damage beat', () => {
+  const r = game()
+  r.p.copy(r.gate)
+  r.activate()
+  const e = r.boss
+  e.attacks = 2
+  e.cd = 0
+  r.step(0.02)
+  assert.equal(e.cue.kind, 'slam')
+  advance(r, 1.12)
+  const arm = e.visual.userData.arms[0]
+  const high = e.visual.position.y
+  assert.ok(arm.rotation.x < -2 && high > 0.9)
+  assert.equal(e.attacks, 2)
+  advance(r, 0.32)
+  assert.equal(e.attacks, 3)
+  assert.ok(arm.rotation.x > -1 && e.visual.position.y < -0.9)
+  advance(r, 0.38)
+  assert.ok(Math.abs(e.visual.position.y) < 0.02)
+})
+
+test('the lance finisher connects once if the tip has already passed a close enemy', () => {
+  const r = game(4)
+  const e = dummy(r, 0, 1.48)
+  r.pitch = 0.29
+  e.stun = 3
+  const behind = r.spawn(0, r.p.x, r.p.z + 2)
+  behind.stun = 3
+  r.comboAt = r.t
+  r.combo = 2
+  r.skill(0)
+  advance(r, 0.2)
+  assert.ok(e.hp < e.max)
+  assert.equal(r.numbers.length, 1)
+  assert.equal(behind.hp, behind.max)
 })

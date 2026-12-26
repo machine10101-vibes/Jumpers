@@ -288,3 +288,67 @@ export function fracture(r, center, radius, color) {
     },
   })
 }
+
+// A faceted white core and long tapered rays read even on a sunlit stage.
+// All contacts share the geometry. Orient towards the camera but keep depth
+// testing so a hit behind a second creature does not paint over it.
+function makeGlint() {
+  const xyz = [],
+    colors = []
+  for (let i = 0; i < 12; i++) {
+    const a = (tau * i) / 12
+    const length = i % 6 === 0 ? 1 : i % 3 === 0 ? 0.66 : i % 2 ? 0.24 : 0.4
+    const width = i % 3 === 0 ? 0.135 : 0.064
+    const dx = Math.cos(a),
+      dy = Math.sin(a)
+    xyz.push(
+      0,
+      0,
+      0,
+      dx * 0.12 + dy * width,
+      dy * 0.12 - dx * width,
+      0,
+      dx * length,
+      dy * length,
+      0,
+      0,
+      0,
+      0,
+      dx * length,
+      dy * length,
+      0,
+      dx * 0.12 - dy * width,
+      dy * 0.12 + dx * width,
+      0,
+    )
+    colors.push(1, 1, 1, 1, 1, 1, 0.24, 0.57, 1, 1, 1, 1, 0.24, 0.57, 1, 1, 1, 1)
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  return g
+}
+const glint = makeGlint()
+const white = new T.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+})
+export function contactFlash(r, e, scale) {
+  const star = new T.Mesh(glint, white)
+  const toward = r.cam.position.clone().sub(e.p).normalize()
+  star.position.copy(e.p).addScaledVector(toward, [1.15, 0.71, 0.91, 2.45][e.type])
+  star.position.y += 0.13
+  star.quaternion.copy(r.cam.quaternion)
+  star.rotateZ(r.side % 2 ? -0.42 : 0.42)
+  star.scale.setScalar(scale)
+  r.scene.add(star)
+  r.fx.push({
+    o: star,
+    life: 0.145,
+    update(f) {
+      star.scale.set(scale * (1 - f * f), scale * (1 - f) ** 2, 1)
+    },
+  })
+}
