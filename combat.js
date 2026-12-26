@@ -1,5 +1,5 @@
 import { V, tau, plasma, pose } from './models.js'
-import { arc, sparks } from './effects.js'
+import { arc, sparks, bladeTrail, fracture } from './effects.js'
 
 const up = V(0, 1, 0)
 const ranges = [0, 0, 0, 0, 5.8, 0, 4.9, 5.3, 0]
@@ -81,6 +81,12 @@ export function animatePilot(r, dt) {
   const hold = Math.min(1, Math.max(0, r.fire * 6))
   pose(r.model, r.t, r.walk, hold, Math.min(1, r.air), r.swap, a, pitch, r.dash)
   if (!a) return
+  if (!a.trail && a.elapsed >= a.wind * 0.53 && (a.melee || (r.id === 6 && a.i === 3))) {
+    a.trail = true
+    const length = r.id === 4 ? 1.87 : 1.07
+    for (const j of r.id === 6 && a.i === 3 ? [0, 1] : [a.hand])
+      bladeTrail(r, a, r.model.guns[j], length, plasma[r.id])
+  }
   if (pending) {
     if (a.elapsed < a.wind) {
       r.focus.visible = true
@@ -116,6 +122,7 @@ function pierce(r, muzzle, point, col, damage, width) {
   const line = point.clone().sub(muzzle).normalize()
   const tip = muzzle.clone().addScaledVector(line, 72)
   r.beam(muzzle, tip, col, 0.139, 0.186)
+  sparks(r, muzzle, col, 0.78)
   r.beam(muzzle, tip, '!#ffffff', 0.064, 0.135)
   for (let e of r.live) {
     let rel = e.p.clone().sub(muzzle),
@@ -238,6 +245,7 @@ function release(r, a, m, j) {
       if (target?.hp <= 0) r.cd[i] = 0
       break
     case 4:
+      if (j === 3) fracture(r, r.p, 8.2, col)
       arc(r, r.p.clone().add(up), col, 8.2, r.yaw, j % 2 ? 0.17 : -0.14, tau)
       r.blast(r.p, 8.2, j === 3 ? 164 : 68, j === 3 ? 1 : 0)
       break
@@ -268,5 +276,6 @@ function eruption(r, a, j, spacing, damage) {
   p.y = r.ground(p.x, p.z) + 0.23
   r.beam(p, p.clone().add(V(0, 6, 0)), col, 0.35, 0.26)
   r.blast(p, 4.62, damage)
+  fracture(r, p, 4.62, col)
   sparks(r, p, col, 2.25)
 }

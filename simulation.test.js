@@ -270,3 +270,35 @@ test('guard, healing blink and charged equipment have distinct effects', () => {
   advance(r, 0.3)
   assert.ok(e.hp < e.max)
 })
+
+test('blade trails track the animated spear and expire after a spin', () => {
+  const r = game(4)
+  dummy(r, 0, 11)
+  r.skill(3)
+  advance(r, 0.61)
+  const trail = r.fx.find((f) => f.o.geometry?.attributes.position.usage === T.DynamicDrawUsage)?.o
+  assert.ok(trail && trail.geometry.drawRange.count > 0)
+  const pos = trail.geometry.attributes.position
+  const lastTip = new T.Vector3().fromBufferAttribute(pos, 1)
+  advance(r, 0.06)
+  assert.ok(lastTip.distanceTo(new T.Vector3().fromBufferAttribute(pos, 1)) > 0.25)
+  advance(r, 0.51)
+  assert.ok(r.fx.some((f) => f.o.material?.uniforms?.age && f.o.geometry?.type === 'PlaneGeometry'))
+  advance(r, 1)
+  assert.equal(trail.parent, null)
+  assert.equal(r.fx.length, 0)
+})
+test('a hovering enemy between the player and lens clears the view without despawning', () => {
+  const r = game()
+  const e = dummy(r, 1, 10)
+  r.step(0.02)
+  assert.ok(e.m.visible)
+  e.p.copy(r.cam.position).lerp(r.p, 0.17)
+  e.stun = 1
+  r.step(0.02)
+  assert.equal(e.m.visible, false)
+  assert.ok(r.live.includes(e))
+  e.p.copy(r.p).add(new T.Vector3(0, 3, -6))
+  r.step(0.02)
+  assert.ok(e.m.visible)
+})

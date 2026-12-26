@@ -1,3 +1,4 @@
+import { lens } from './lens.js'
 import './style.css'
 import * as T from 'three'
 import { pose, pilot, dispose } from './models.js'
@@ -19,8 +20,9 @@ function createRenderer() {
   }
 }
 const renderer = createRenderer()
+const finishFrame = lens(renderer)
 renderer.shadowMap.enabled = true
-renderer.shadowMap.type = T.PCFShadowMap
+renderer.shadowMap.type = T.PCFSoftShadowMap
 const cam = new T.PerspectiveCamera(36, 1, 0.05, 240)
 const touch = navigator.maxTouchPoints > 0
 document.body.classList.toggle('touch', touch)
@@ -490,6 +492,7 @@ function loop(now) {
       cam.setViewOffset(innerWidth, innerHeight, -0.056 * innerWidth, 0, innerWidth, innerHeight)
       renderer.render(scene, cam)
     }
+    if (preset !== 2) finishFrame(run?.stage)
   }
   requestAnimationFrame(loop)
 }

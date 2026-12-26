@@ -45,7 +45,7 @@ Hold the primary attack to chain strikes. A cyan ring fills during windup. Adjus
 
 When an enemy winds up, watch for a red sightline, a circle or a lane. Once the warning locks, leave it before the fill reaches the edge. You can jump over ground strikes. Move sideways out of beam lanes. A stun or stealth can break an enemy windup. Projectiles already in flight keep moving.
 
-In the hangar or pause menu, cycle Graphics. High uses the display resolution. Ultra renders at up to 1.5 times that resolution per axis. Both stay within a 3840-pixel long edge and an 8.3-megapixel budget. Adaptive lowers resolution and disables dynamic shadows under load. The interface stays sharp in every mode.
+In the hangar or pause menu, cycle Graphics. High uses the display resolution. Ultra renders at up to 1.5 times that resolution per axis. Both stay within a 3840-pixel long edge and an 8.3-megapixel budget. High and Ultra also add selective bloom, contrast and sharpening. Adaptive skips the finishing pass, lowers resolution and disables dynamic shadows under load. The interface stays sharp in every mode.
 
 Hunt crawlers, airborne hunters and artillery constructs. Jump over ground warnings or leave the marked area. Cinder and Frost elites burn and slow you. Recover by avoiding damage. Kills grant gold and experience. Spend gold on chests, three-choice markets and drones. Shrines give two items and summon three elites.
 
@@ -59,7 +59,8 @@ Follow the orange beacon, activate the gate and hold the perimeter for 27 cumula
 - `run.js` owns run state, enemy attacks, loot and transitions.
 - `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts.
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
-- `world.js`, `foes.js` and `models.js` build and animate the 3D scene.
+- `world.js` lays out the field. `scenery.js` builds the landmarks and `vista.js` shades the terrain and sky. The landscape and combat markers use the same height function.
+- `foes.js` and `models.js` assemble the characters. `lens.js` handles the finishing pass before the HUD.
 - `hud.js`, `icons.js` and `style.css` draw the interface.
 - The Node tests exercise rules and run transitions using stubbed rendering and audio. Visual quality, frame rates and encounter balance still need device playtesting.
 

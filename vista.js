@@ -60,7 +60,7 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
       prev = ring
     }
   }
-  const treeColor = new T.Color(stage === 2 ? '#9ab4d2' : stage === 0 ? '#113a48' : leaf)
+  const treeColor = new T.Color('#9ab4d2')
   function tree(x, y, z, m) {
     const lean = (rand() - 0.5) * m * 0.26
     let a = V(x, y - 0.36, z),
@@ -122,9 +122,9 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
       range = 62 + rand() * 24,
       x = Math.sin(a) * range,
       z = Math.cos(a) * range
-    const y = 6 + rand() * 27 + Math.sin(a * 5) * 7
+    const y = 4 + rand() * (stage === 2 ? 21 : 11) + Math.sin(a * 5) * 5
     cliff(x, z, 11 + rand() * 11, y, y + 21)
-    if (stage === 0 || stage === 2 || stage === 4)
+    if (stage === 2)
       for (let k = 0; k < 2; k++)
         tree(x + rand() * 14 - 7, y - 0.7, z + rand() * 14 - 7, 3 + rand() * 9)
   }
@@ -148,7 +148,7 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
     for (let j = 0; j < 5; j++) {
       let xx = x + (rand() - 0.5) * r,
         zz = z + (rand() - 0.5) * r
-      if (stage === 0 || stage === 2 || stage === 4) tree(xx, y - 0.3, zz, 5 + rand() * 10)
+      if (stage === 2) tree(xx, y - 0.3, zz, 5 + rand() * 10)
       else rock(g, leaf, xx, y, zz, 1, 4 + rand() * 4, 1, 0.16, 0.14, 0.17)
     }
   }
@@ -159,9 +159,9 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
       z = Math.cos(a) * r,
       y = h(x, z)
     rock(g, stone, x, y - 0.3, z, 2 + rand() * 3, 1 + rand() * 3, 3.8, 0.22, a)
-    if ((stage === 0 || stage === 2 || stage === 4) && j % 2 === 0) tree(x, y, z, 6 + rand() * 12)
+    if (stage === 2 && j % 2 === 0) tree(x, y, z, 6 + rand() * 12)
   }
-  if (stage === 0 || stage === 2 || stage === 4)
+  if (stage === 2)
     for (let j = 0; j < 17; j++) {
       let a = j * 2.4,
         r = 27 + rand() * 10,
@@ -171,6 +171,61 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
     }
   batch()
   bake(g)
+}
+const noise = `
+float hash21(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float wash(vec2 p){vec2 f=fract(p);f=f*f*(3.-2.*f);p=floor(p);
+return mix(mix(hash21(p),hash21(p+vec2(1,0)),f.x),mix(hash21(p+vec2(0,1)),hash21(p+1.),f.x),f.y);}
+`
+export function skyMaterial(stage, sky, haze, tick) {
+  return new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: {
+      tick,
+      sky: { value: new T.Color(sky) },
+      haze: { value: new T.Color(haze) },
+      region: { value: stage },
+    },
+    vertexShader: `varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:
+      noise +
+      `
+ varying vec3 v;uniform vec3 sky,haze;uniform float region,tick;
+ void main(){
+ vec3 d=normalize(v);float h=clamp(d.y,0.,1.);
+ vec3 col=mix(haze,sky,smoothstep(-.09,.65,h));
+ vec3 sun=normalize(vec3(-.44,.45,-1.));
+ float r=length(d-sun);
+ vec2 q=d.xz/(.31+h)*2.5;
+ q.x+=tick*.012;float n=wash(q)*.52+wash(q*2.2)*.26+wash(q*4.6)*.14+wash(q*10.)*.08;
+ if(region<1.5){
+   float cloud=smoothstep(.52,.74,n);
+   col=mix(col,vec3(1.,.99,.93),cloud*.84);
+   col+=vec3(1.,.73,.42)*(.55*exp(-r*4.)+.75*exp(-r*13.)+1.-smoothstep(.09,.093,r));
+ }else{
+   vec2 uv=d.xy/(1.39+abs(d.z));
+   float nebula=exp(-7.*abs(uv.y-.24*uv.x-.15+.4*(n-.5)));
+   col+=vec3(.42,.12,.28)*nebula*smoothstep(.35,.73,n);
+   col+=vec3(.026,.23,.52)*pow(n,3.);
+   float star=hash21(floor(uv*350.));
+   col+=smoothstep(.996,1.,star)*(1.-smoothstep(.0,.42,length(fract(uv*350.)-.5)));
+   if(region==2.){
+     float lane=d.y-.39-.08*sin(6.*d.x+.24*tick+1.8*d.z)-.027*sin(17.*d.x+tick*.14);
+     float sheet=smoothstep(-.054,.002,lane)*exp(-max(0.,lane)*13.);
+     col+=mix(vec3(.05,1.,.67),vec3(.27,.21,.89),smoothstep(.0,.13,lane))*sheet*(.55+.45*wash(d.xz*81.));
+    }
+    if(region<2.5||region==4.){
+    col+=vec3(.43,.29,.2)*exp(-r*4.);
+    if(r<.224)col=mix(col,vec3(1.,.91,.76),.42+.45*h+.095*sin(d.y*116.));
+    float t=abs(length(vec2(d.x+.35,(d.y-.36-.27*(d.x+.35))*6.))-.397);
+    if(d.z<0.&&t<.022&&(r>.22||d.y<.36+.27*(d.x+.35)))col+=.38;
+   }
+ }
+ gl_FragColor=vec4(col,1.);
+ #include <colorspace_fragment>
+ }`,
+  })
 }
 export function floorMaterial(stage) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true })
@@ -184,36 +239,63 @@ export function floorMaterial(stage) {
         '#include <begin_vertex>\nterrain=position;',
       )
     shader.fragmentShader =
-      `
- varying vec3 terrain; uniform float biome;
- float hash21(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
- float wash(vec2 p){vec2 f=fract(p);f=f*f*(3.-2.*f);p=floor(p);
- return mix(mix(hash21(p),hash21(p+vec2(1,0)),f.x),mix(hash21(p+vec2(0,1)),hash21(p+1.),f.x),f.y);}
- ` +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `
+      noise +
+      'varying vec3 terrain;uniform float biome;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
  #include <color_fragment>
  vec2 q=terrain.xz;
  float n=wash(q*.23)*.6+wash(q*.54)*.24+wash(q*1.72)*.1+wash(q*3.5)*.06;
- float patches=smoothstep(.47,.51,n)+smoothstep(.66,.68,n);
- diffuseColor.rgb*=.57+.45*patches+.13*wash(q*7.);
- diffuseColor.rgb*=mix(vec3(.65,.72,1.),vec3(1.),smoothstep(-.2,.4,terrain.y+n));
+ vec3 glow=vec3(0.);
  if(biome<.5){
-    float path=abs(q.x-7.*sin(q.y*.12)-3.);
-    float trail=1.-smoothstep(1.8,2.04,path+.44*n);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.66,.48)*(.86+.2*n),trail);
-    diffuseColor.rgb+=vec3(.12,.21,.001)*smoothstep(.58,.72,n);
- }else if(biome>2.5&&biome<3.5||biome>4.5){
-    vec2 cell=abs(fract(q/6.)-.5)*6.;
-    float joint=min(cell.x,cell.y);
-    diffuseColor.rgb*=.54+.5*smoothstep(.027,.07,joint);
-    float border=abs(max(abs(q.x),abs(q.y))-33.);
-    diffuseColor.rgb+=vec3(1.,.19,.015)*(1.-smoothstep(.095,.53,border));
-    if(biome>4.5)diffuseColor.rgb+=vec3(.02,.45,.72)*(1.-smoothstep(.013,.05,joint));
+   vec2 a=q+vec2(7.,0.),b=q-vec2(22.,-4.);
+   float path=min(abs(length(a)-26.)-2.,abs(length(b)-20.)-1.33);
+   float edge=abs(path-.22);
+   float grain=wash(q*17.);
+   diffuseColor.rgb*=.49+.62*smoothstep(.15,.8,n)+.14*grain;
+   diffuseColor.rgb+=vec3(.076,.132,.002)*smoothstep(.55,.63,n+.13*grain);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.84,.75)*(.88+.15*n),1.-smoothstep(-.01,.055,path));
+   diffuseColor.rgb+=vec3(.69,.75,.56)*(1.-smoothstep(.018,.081,edge));
+   float seam=min(abs(fract(atan(a.y,a.x)*8.)-.5)*3.2,abs(fract(atan(b.y,b.x)*7.)-.5)*4.);
+   diffuseColor.rgb*=1.-.2*(1.-smoothstep(.0,.012,seam))*(1.-smoothstep(-.05,.0,path));
+ }else if(biome<1.5){
+   float wave=q.y*11.+.93*sin(q.x*1.9)+n*9.;
+   float ripple=sin(wave)*smoothstep(.17,.57,n)*(1.-smoothstep(.7,2.6,fwidth(wave)));
+   float rim=smoothstep(.27,.98,terrain.y*.32+n);
+   diffuseColor.rgb=mix(vec3(.73,.086,.008),vec3(1.,.365,.043),rim)*(.88+.18*n+.049*ripple+.095*wash(q*9.));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.66,.25),smoothstep(17.,24.,abs(q.x+7.*sin(q.y*.14))+2.*n));
+   glow=vec3(.055,.009,.0)+vec3(1.,.74,.27)*smoothstep(.96,1.,wash(q*14.));
+ }else if(biome==3.||biome==5.){
+   vec2 cell=abs(fract(q/6.)-.5)*6.;
+   float joint=min(cell.x,cell.y);
+   float k=hash21(floor(q/6.));
+   diffuseColor.rgb*=(.42+.63*smoothstep(.021,.068,joint))*(.74+.29*k+.24*n);
+   vec2 p=abs(q);
+   float oct=max(max(p.x,p.y),.7071*(p.x+p.y));
+   float track=abs(oct-29.);
+   float line=min(track,abs(track-1.3));
+   float ticks=step(.76,fract((p.x+p.y*.59)*.31))*step(track,1.25);
+   float intensity=1.-smoothstep(.06,.17,line)+.48*exp(-2.*line)+.62*ticks;
+   if(biome==3.){
+    float bolts=abs(max(abs(p.x-21.),abs(p.y-17.))-6.);
+    intensity+=1.-smoothstep(.031,.101,bolts)+.24*exp(-2.*bolts);
+    glow=vec3(1.,.22,.004)*intensity+vec3(1.,.65,.08)*smoothstep(.85,1.51,intensity)+vec3(.071,.003,.001)*smoothstep(19.,40.,oct);
+   }else{
+    glow=vec3(.016,.67,1.)*(intensity+(1.-smoothstep(.01,.048,joint))*.32*step(.47,k));
+   }
+   vec3 eye=normalize(cameraPosition-terrain);
+   glow+=pow(1.-max(eye.y,0.),4.)*vec3(.17,.21,.34)*(.41+.51*k);
+ }else{
+   float patches=smoothstep(.41,.48,n)+smoothstep(.66,.74,n);
+   diffuseColor.rgb*=.56+.4*patches+.13*wash(q*7.);
+   diffuseColor.rgb*=mix(vec3(.65,.72,1.),vec3(1.),smoothstep(-.2,.4,terrain.y+n));
+   if(biome==2.)glow+=vec3(.65,.84,.96)*smoothstep(.96,1.,wash(q*6.));
  }
  `,
-      )
+        )
+        .replace('#include <opaque_fragment>', 'outgoingLight+=glow;\n#include <opaque_fragment>')
   }
   return mat
 }

@@ -537,6 +537,7 @@ h3 {
 }
 #bar label:empty,
 #feed:empty,
+#bag:empty,
 #prompt:empty {
   display: none;
 }
