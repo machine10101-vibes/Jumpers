@@ -1,3 +1,5 @@
+import { animateEnemy, fall, impact, hurt, tintPilot } from './impact.js'
+import { collapse, locomotion } from './motion.js'
 import * as T from 'three'
 import { V, tau, group, orb, hoop, rock, plasma, pilot, dispose, rod } from './models.js'
 import { height, landscape, shadow, station, glow, regions, shell } from './world.js'
@@ -385,8 +387,10 @@ export class Run {
     z = clamp(z ?? this.p.z + Math.cos(a) * r)
     let elite =
       !boss && (forceElite || rand() < Math.min(0.44, 0.055 * this.stats.pressure)) ? 1 + ri(2) : 0
-    let m = beast(type, this.stage, elite),
+    let visual = beast(type, this.stage, elite),
+      m = group(),
       p = m.position
+    m.add(visual)
     p.set(x, this.ground(x, z) + [0.69, 3.7, 1.1, 3.3][type], z)
     let hp = Math.round(
       (boss ? [1150, 1510, 1960, 2600, 3300, 5800][this.stage] : [57, 42, 111][type]) *
@@ -400,6 +404,7 @@ export class Run {
       boss,
       p,
       m,
+      visual,
       hp,
       max: hp,
       elite,
@@ -409,10 +414,10 @@ export class Run {
       shade: shadow(this.scene, boss ? 9 : 3),
       face: V(0, 0, 1),
       attacks: 0,
-      flare: charge(m, '!#ff5266'),
+      flare: charge(visual, '!#ff5266'),
       cue: null,
       recoil: 0,
-      flinch: 0,
+      lastKind: null,
     }
     this.enemies.push(e)
     return e
@@ -441,14 +446,14 @@ export class Run {
       })
     }
   }
-  hit(e, base, coeff = 1, seen = new Set()) {
+  hit(e, base, coeff = 1, seen = new Set(), source = this.p) {
     if (!e || e.hp <= 0) return
     let crit =
       rand() < 0.05 + 0.1 * this.inv[2] ||
       (this.id === 2 && (this.stealth > 0 || e.face.dot(this.p.clone().sub(e.p)) < 0))
     let dmg = Math.round(base * this.amp * (crit ? 2 : 1))
     e.hp -= dmg
-    e.flinch = 0.14
+    impact(this, e, dmg, crit, source)
     this.numbers.push({
       p: e.p.clone().add(V(rand() - 0.5, e.boss ? 2 : 0.73, 0)),
       dmg,
@@ -480,14 +485,14 @@ export class Run {
         let origin = e.p.clone().add(V(2, 6, 1))
         this.beam(origin, target.p, '!#ff6228', 0.114, 0.19)
         this.puff(target.p, '!#ff9f46')
-        this.hit(target, 53 * coeff, 0.72, seen)
+        this.hit(target, 53 * coeff, 0.72, seen, origin)
       }
     }
     if (proc(this.inv, 1, coeff, seen)) {
       let a = e.p
       for (let t of others.slice(0, 3)) {
         this.beam(a, t.p, '!#83ffff', 0.064, 0.22)
-        this.hit(t, 34 * coeff, 0.48, seen)
+        this.hit(t, 34 * coeff, 0.48, seen, a)
         a = t.p
       }
     }
@@ -495,9 +500,11 @@ export class Run {
   get need() {
     return 45 + this.level * 11
   }
-  harm(amount, elite = 0) {
+  harm(amount, elite = 0, source = null) {
     if (this.immune > 0 || this.done) return
-    this.hp -= (amount * this.stats.power) / (1 + 0.2 * this.inv[8])
+    const loss = (amount * this.stats.power) / (1 + 0.2 * this.inv[8])
+    this.hp -= loss
+    hurt(this, source, loss)
     this.flash = 0.31
     this.lastHit = this.t
     this.immune = 0.36
@@ -536,7 +543,7 @@ export class Run {
     this.fx.push({ o: ring, life: 0.21 })
     for (let e of this.live)
       if (dist(center, e.p) <= radius) {
-        this.hit(e, base, 0.55)
+        this.hit(e, base, 0.55, new Set(), center)
         e.stun = e.boss ? 0 : Math.max(e.stun, stun)
       }
   }
@@ -555,6 +562,7 @@ export class Run {
       equip = this.activeGear,
       def = i === 4 ? gear[equip] : this.k.skills[i]
     if (i === 2) {
+      this.model.utilityAt = this.t
       this.tone(420, 0.24, 0.07, 'triangle', 51)
       if (id === 2) {
         this.stealth = 3
@@ -577,6 +585,7 @@ export class Run {
     } else if (id === 3 && i === 3) {
       if (this.cast) return false
       this.swap = !this.swap
+      this.model.switchAt = this.t
       ;[this.reserve, this.cd[4]] = [this.cd[4], this.reserve]
       this.say(this.swap ? 'Siege cannon' : 'Rotor cannon')
       this.tone(89, 0.43)
@@ -645,6 +654,8 @@ export class Run {
   }
   releaseCue(e, c) {
     e.attacks++
+    e.lastKind = c.kind
+    e.aimPitch = c.pitch
     e.recoil = 0.34
     if (c.kind === 'bolt') this.projectile(e, c.target)
     if (c.kind === 'fan') {
@@ -657,7 +668,7 @@ export class Run {
         const delta = this.p.clone().sub(center),
           along = dir.dot(delta)
         if (along >= 0 && along <= length && Math.abs(dir.x * delta.z - dir.z * delta.x) <= rad)
-          this.harm(dmg)
+          this.harm(dmg, 0, e.p)
         let start = e.p.clone().add(V(0, 0.44, 0))
         // Follow the floor profile using the same axis as the warning.
         for (let j = 1; j <= 10; j++) {
@@ -671,7 +682,7 @@ export class Run {
         this.tone(103, 0.46, 0.097, 'sawtooth', 32)
       } else {
         if (dist(this.p, center) <= rad && this.air < 1.58)
-          this.harm(dmg, e.elite || (this.stage === 2 && e.boss ? 2 : 0))
+          this.harm(dmg, e.elite || (this.stage === 2 && e.boss ? 2 : 0), e.p)
         const p = V(center.x, this.ground(center.x, center.z) + 0.18, center.z)
         const color = e.elite === 2 ? '!#44eeff' : '!#ff673a'
         if (c.kind !== 'bite') {
@@ -693,6 +704,7 @@ export class Run {
     if (!c.locked) {
       c.target = this.p.clone().add(V(0, 1.1, 0))
       const forward = c.target.clone().sub(e.p).setY(0)
+      c.pitch = Math.atan2(e.p.y - c.target.y, forward.length())
       if (forward.lengthSq() > 0.01) e.face.copy(forward.normalize())
       e.m.rotation.y = Math.atan2(e.face.x, e.face.z)
       if (c.elapsed >= c.wind) this.lockTarget(e, c)
@@ -715,7 +727,8 @@ export class Run {
     let t = this.t + e.phase
     e.stun -= dt
     e.recoil = Math.max(0, e.recoil - dt)
-    e.flinch = Math.max(0, e.flinch - dt)
+    const oldX = e.p.x,
+      oldZ = e.p.z
     if (e.stun > 0 || this.stealth > 0) {
       if (e.cue) {
         this.cancelCue(e)
@@ -739,46 +752,23 @@ export class Run {
     }
     const c = e.cue,
       wind = c ? Math.min(1, c.elapsed / c.wind) : 0
-    const recoil = e.recoil / 0.34
     const y = this.ground(e.p.x, e.p.z)
     e.p.y =
       y +
       [0.68, 3.63, 1.14, 3.31][e.type] +
       Math.sin(t * (e.type === 0 ? 12 : 3)) * (e.type === 1 ? 0.76 : e.boss ? 0.29 : 0.07) +
       wind * [0.16, 0.27, -0.14, 0.28][e.type]
-    e.m.rotation.x =
-      -wind * (e.type === 0 ? 0.36 : 0.09) + recoil * (e.type === 0 ? 0.31 : 0.14) - e.flinch * 0.81
-    e.m.rotation.z = Math.sin(t * 6) * 0.053 * (1 - wind) + e.flinch * 0.64
+    animateEnemy(this, e, t, dt, Math.hypot(e.p.x - oldX, e.p.z - oldZ))
     // Cull models crossing the narrow space between the lens and the player.
     // The lock indicators and damage volumes still use the actual enemy position.
     const fromLens = e.p.clone().sub(this.cam.position)
+    // Use the center of the hover cycle so wingbeats cannot toggle occlusion.
+    if (e.type === 1) fromLens.y = y + 3.63 - this.cam.position.y
     const depth = fromLens.dot(this.dir)
     const radius = e.boss ? 4.65 : 1.56
     e.m.visible =
       depth >= Math.min(this.followDistance - 0.82, radius + 2.4) ||
       fromLens.addScaledVector(this.dir, -depth).length() > radius + 0.6
-    const { legs, mantle, arms, vanes } = e.m.userData
-    vanes?.forEach((wing, j) => {
-      wing.rotation.y = (j ? 1 : -1) * (0.33 * Math.sin(t * 9) + 0.44 * wind - 0.63 * recoil)
-      wing.rotation.z = (j ? 1 : -1) * (0.15 + 0.14 * Math.cos(t * 5) + 0.46 * wind)
-    })
-    if (legs)
-      legs.forEach((leg, i) => {
-        const a = 11 * t + Math.PI * i
-        leg.rotation.y = 0.23 * Math.cos(a) * (1 - wind)
-        leg.rotation.x = 0.23 * Math.max(0, Math.sin(a)) + wind * (i % 3 === 2 ? -0.77 : 0.06)
-      })
-    if (arms)
-      arms.forEach((arm, j) => {
-        arm.rotation.x =
-          -wind * (e.boss ? 1.39 : 0.68) + recoil * 0.36 + Math.cos(t * 3 + j) * 0.095
-        arm.rotation.z = (j ? 1 : -1) * wind * 0.31
-      })
-    if (mantle) {
-      mantle.rotation.z = this.stage >= 4 ? t * 0.34 : Math.sin(t * 3.4) * 0.086
-      mantle.position.y = 0.64 + 0.121 * Math.cos(t * 3) + wind * 0.134
-      mantle.scale.setScalar(1 + wind * 0.105 - recoil * 0.076)
-    }
     e.shade.position.set(e.p.x, y + 0.063, e.p.z)
   }
   threats(dt) {
@@ -787,7 +777,7 @@ export class Run {
       b.o.position.addScaledVector(b.v, dt)
       let p = b.o.position
       if (dist(this.p, p) < 0.88 && Math.abs(this.p.y + 1.21 - p.y) < 1.21) {
-        this.harm(b.dmg, b.elite)
+        this.harm(b.dmg, b.elite, b.o.position.clone().sub(b.v))
         b.life = 0
       }
       if (p.y < this.ground(p.x, p.z)) b.life = 0
@@ -800,6 +790,8 @@ export class Run {
     this.shots = this.shots.filter((b) => b.life > 0)
   }
   move(dt) {
+    const oldX = this.p.x,
+      oldZ = this.p.z
     let k = (x) => +this.keys.has(x),
       z = k('KeyW') - k('KeyS') + this.joy[1],
       x = k('KeyD') - k('KeyA') + this.joy[0]
@@ -871,6 +863,16 @@ export class Run {
     this.model.root.rotation.y = Math.PI - this.yaw
 
     this.walk = move.length()
+    const dx = this.p.x - oldX,
+      dz = this.p.z - oldZ
+    locomotion(
+      this,
+      dt,
+      -(dx * right.x + dz * right.z),
+      dx * forward.x + dz * forward.z,
+      speed,
+      sprint,
+    )
     const focus = this.p
       .clone()
       .add(V(0, 2.91, 0))
@@ -897,7 +899,7 @@ export class Run {
     this.aim()
   }
   step(dt) {
-    if (this.done) return
+    if (this.done) return this.finish(dt)
     this.t += dt
     this.burstLight.intensity *= Math.exp(-dt * 17)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
@@ -929,6 +931,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    tintPilot(this)
     for (let i = 0; i < 5; i++) this.cd[i] = Math.max(0, this.cd[i] - dt)
     animatePilot(this, dt)
     const inFlight = this.cast
@@ -960,7 +963,7 @@ export class Run {
           let e = this.live.sort((a, b) => dist(a.p, this.p) - dist(b.p, this.p))[0]
           if (e && dist(e.p, this.p) < 29) {
             this.beam(m.position, e.p, '!#75eaff')
-            this.hit(e, 26, 0.45)
+            this.hit(e, 26, 0.45, new Set(), m.position)
           }
         }
       }
@@ -970,7 +973,7 @@ export class Run {
       if (e.hp > 0) this.enemyStep(e, dt)
       else {
         this.cancelCue(e)
-        dispose(e.m)
+        fall(this, e)
         dispose(e.shade)
       }
     }
@@ -980,6 +983,9 @@ export class Run {
     if (this.boss && this.inside && this.stage !== 5)
       this.charge = Math.min(100, this.charge + (dt * 100) / 27)
     if (this.stage === 5 && this.boss.hp <= 0) return this.end(true)
+    this.visuals(dt)
+  }
+  visuals(dt) {
     for (let f of this.fx) {
       if (f.update) {
         f.initial ??= f.life
@@ -999,7 +1005,25 @@ export class Run {
   end(won) {
     if (this.done) return
     this.done = true
+    this.hp = Math.max(0, this.hp)
+    for (const e of this.enemies) this.cancelCue(e)
+    this.focus.visible = false
+    this.outro = { won, age: 0 }
     this.tone(won ? 275 : 166, 1, 0.132, 'triangle', won ? 915 : 30)
+  }
+  // Stop the simulation on the fatal frame. Only play the final reaction
+  // and let existing visual effects finish before showing the results.
+  finish(dt) {
+    if (!this.outro) return
+    const { won } = this.outro
+    this.outro.age += dt
+    this.flash = Math.max(0, this.flash - dt)
+    this.burstLight.intensity *= Math.exp(-dt * 14)
+    tintPilot(this, this.outro.age)
+    if (!won) collapse(this.model, this.outro.age, this.air)
+    this.visuals(dt)
+    if (this.outro.age < (won ? 0.88 : 0.72)) return
+    this.outro = null
     this.popup(
       won ? 'Moon secured' : 'Signal lost',
       '<p>' +

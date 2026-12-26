@@ -1,3 +1,5 @@
+import { pose } from './motion.js'
+export { pose }
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -210,13 +212,15 @@ export function pilot(id, alt = false) {
         ][id]
   const lamp = id >= 4 ? plasma[id] : shade ? '!#68ffdf' : archer ? '!#bbf9ff' : '!#fff4a4'
   const root = group(),
-    body = group(root, 0, 1.11, 0),
+    rig = group(root, 0, 1.11, 0),
+    body = group(rig),
     head = group(body, 0, 0.727, 0.025)
   const arms = [],
     fore = [],
     guns = [],
     legs = [],
     knees = [],
+    feet = [],
     tails = []
   body.scale.x = [0.94, 0.86, 0.94, 1.46, 0.84, 1.08, 0.82, 1.26, 0.89][id]
   shellPart(body, midnight, [
@@ -393,7 +397,7 @@ export function pilot(id, alt = false) {
       for (let j = 0; j < 4; j++)
         box(body, ink, s * 0.345, 0.37 + 0.075 * j, -0.359, 0.182, 0.04, 0.024)
     }
-    let hip = group(root, s * (heavy ? 0.236 : 0.12), 1.115, 0),
+    let hip = group(rig, s * (heavy ? 0.236 : 0.12), 0, 0),
       knee = group(hip, 0, -0.533, 0.043)
     legs.push(hip)
     knees.push(knee)
@@ -429,10 +433,13 @@ export function pilot(id, alt = false) {
     plate(knee, midnight, 0, -0.237, -0.137, 0.078, 0.211, 0.036, 0.135)
     box(knee, lamp, 0, -0.213, -0.158, 0.024, 0.111, 0.011, 0.135)
     cyl(knee, steel, 0, -0.414, -0.05, 0.094, 0.032, 1, 12)
-    plate(knee, accent, 0, -0.493, -0.148, 0.141, 0.068, 0.045)
-    plate(knee, ink, 0, -0.48, 0.013, 0.183, 0.164, 0.314, -0.05)
-    plate(knee, steel, 0, -0.51, 0.112, 0.18, 0.084, 0.152)
-    plate(knee, ink, 0, -0.556, 0.022, 0.19, 0.043, 0.348)
+    const foot = group(knee, 0, -0.49, -0.05)
+    feet.push(foot)
+    plate(foot, accent, 0, -0.003, -0.098, 0.141, 0.068, 0.045)
+    plate(foot, ink, 0, 0.01, 0.063, 0.183, 0.164, 0.314, -0.05)
+    plate(foot, steel, 0, -0.02, 0.162, 0.18, 0.084, 0.152)
+    plate(foot, ink, 0, -0.066, 0.072, 0.19, 0.043, 0.348)
+    bake(foot)
     if (heavy) {
       hip.scale.x = 1.6
       knee.scale.z = 1.36
@@ -507,7 +514,10 @@ export function pilot(id, alt = false) {
         rod(gun, midnight, V(), a, 0.038, 1.5)
         rod(gun, paint, a, b, 0.073, 0.446)
         rod(gun, ink, b, tip, 0.043, 0.29)
-        rod(gun, lamp, tip, V(0, 0, -0.242), 0.005)
+        const string = group(gun, ...tip.toArray())
+        rod(string, lamp, V(), V(0, -k * 0.901, -0.172), 0.005)
+        gun.userData.strings ??= []
+        gun.userData.strings.push(string)
         rod(gun, lamp, V(0.041, k * 0.41, 0.187), V(0.028, k * 0.676, 0.119), 0.011)
       }
       rock(gun, lamp, 0, 0, 0.136, 0.044, 0.098, 0.053)
@@ -555,177 +565,10 @@ export function pilot(id, alt = false) {
   root.traverse((o) => {
     if (o.isMesh) o.castShadow = true
   })
-  const model = { root, body, head, legs, knees, arms, fore, guns, id, tails }
+  const model = { root, rig, body, head, legs, knees, feet, arms, fore, guns, id, tails }
   pose(model, 0)
   return model
 }
-export function pose(
-  m,
-  t,
-  walk = 0,
-  fire = 0,
-  air = 0,
-  swap = false,
-  attack = null,
-  pitch = 0,
-  dash = 0,
-) {
-  const step = t * 11.4,
-    bob = Math.sin(2.7 * t) * 0.012,
-    heavy = m.id === 3
-  m.body.position.y = 1.11 + bob + walk * 0.047 * Math.cos(2 * step)
-  m.body.rotation.set(
-    0.248 * walk + 0.044 * fire,
-    Math.sin(step) * 0.173 * walk * (1 - fire),
-    0.023 * Math.sin(t * 1.1) + 0.072 * walk * Math.cos(step),
-  )
-  m.head.rotation.y = Math.sin(t * 1.4) * 0.124 * (1 - fire)
-  m.head.rotation.x = -0.12 * walk + 0.048 * Math.cos(t)
-  for (let i = 0; i < 2; i++) {
-    const s = i ? 1 : -1,
-      a = s * Math.sin(step) * walk
-    const lift = Math.max(0, s * Math.cos(step)) * walk
-    m.legs[i].rotation.z = s * (0.126 + 0.053 * walk)
-    m.legs[i].position.y = m.body.position.y + 0.005
-    m.legs[i].rotation.x = 0.774 * a - 0.22 * lift - air * (i ? 0.585 : -0.226) - walk * 0.17
-    m.knees[i].rotation.x = 0.063 + lift * 1.26 + air * (i ? 0.744 : 0.377)
-    const hand = attack?.hand === i
-    const active = hand || m.id === 0 || m.id === 1 || m.id === 8 || (m.id === 6 && attack?.i === 3)
-    const charge = attack ? Math.min(1, attack.elapsed / attack.wind) : 0
-    const fade = attack?.released
-      ? Math.min(1, Math.max(0, (attack.end - attack.elapsed) / 0.126))
-      : 1
-    const raise = active ? Math.max(fire, (0.19 + 0.81 * charge) * fade) : 0
-    const swing = attack?.melee && hand
-    const beat = attack?.released ? (attack.elapsed - attack.wind) % attack.interval : 0
-    const kick = attack?.released && hand ? Math.max(0, 1 - beat / 0.144) * fade : 0
-    const arm = m.arms[i],
-      elbow = m.fore[i],
-      gun = m.guns[i]
-    let rest = heavy
-      ? 0.86
-      : m.id === 1
-        ? 0
-        : m.id === 4
-          ? -0.74
-          : m.id === 5
-            ? 0.67
-            : m.id === 6
-              ? 0.91
-              : m.id === 7
-                ? i
-                  ? 0.064
-                  : 0.49
-                : m.id === 8
-                  ? -0.09
-                  : 1.35
-    arm.rotation.set(
-      T.MathUtils.lerp(-0.62 * a + 0.061 + bob + walk * 0.27, -1.28 + pitch * 0.72, raise) -
-        kick * 0.21,
-      0,
-      s * (heavy ? 0.278 : m.id === 7 ? 0.34 : 0.169) + 0.082 * a,
-    )
-    elbow.rotation.x = T.MathUtils.lerp(-0.258 - 0.69 * walk, -0.253, raise) - 0.24 * kick
-    gun.rotation.set(T.MathUtils.lerp(rest, 1.53 + pitch * 0.28 - m.body.rotation.x, raise), 0, 0)
-    if (m.id === 8) {
-      elbow.rotation.x -= 0.73 * (1 - raise)
-      gun.rotation.z = t * (s * 1.5 + raise * 3.6)
-    }
-    if (m.id === 4 && !i) {
-      gun.rotation.y = -(1 - raise) * (0.68 + walk * 0.37)
-      gun.rotation.z = (1 - raise) * (0.19 + 0.26 * walk)
-      arm.rotation.z -= 0.161 * (1 - raise)
-    }
-    if (m.id === 3 && i && !swap) gun.rotation.z = t * (raise ? 21 : 1)
-    if (m.id === 1 && !i && attack) {
-      arm.rotation.x += 1.13 * raise
-      elbow.rotation.x -= 1.16 * raise
-      arm.rotation.z += 0.56 * raise
-    }
-    if (m.id === 5 && attack) {
-      // The free hand steadies the underside of the barrel.
-      if (i) {
-        arm.rotation.z = -0.59 * charge * fade
-        arm.rotation.x -= 0.88 * charge * fade
-        elbow.rotation.x -= 0.67 * charge * fade
-      } else {
-        m.body.rotation.z += 0.117 * raise
-        m.body.rotation.x -= 0.21 * kick
-      }
-    }
-    if (m.id === 8 && attack?.i === 3) {
-      arm.rotation.z += s * 0.89 * raise
-      arm.rotation.x -= 0.68 * raise
-      gun.rotation.z += 2.41 * raise
-    }
-    if (m.id === 6 && attack?.i === 3) {
-      const sweep = Math.sin((Math.PI * (attack.elapsed - attack.wind)) / attack.interval) * raise
-      arm.rotation.z += s * (0.49 + 0.71 * sweep) * raise
-      gun.rotation.y += s * sweep
-      m.body.rotation.y = sweep * 0.59
-    }
-    if (m.id === 7 && attack?.i === 3 && !i) {
-      const slam = attack.released ? Math.min(1, (attack.elapsed - attack.wind) / 0.111) : 0
-      arm.rotation.x += (-1.58 + 2.43 * slam) * raise
-      m.body.rotation.x += (-0.24 + 0.61 * slam) * raise
-      elbow.rotation.x -= 0.32 * raise
-    }
-    if (swing) {
-      // Torso drives the arc. The striking arm crosses the chest and recovers.
-      const follow = attack.released ? Math.max(0, 1 - beat / 0.19) : 0
-      const alternate = m.id === 4 && attack.combo === 1 ? -1 : 1
-      const turn =
-        alternate * s * (attack.released ? -follow : Math.sin(charge * Math.PI * 0.89)) * 0.91
-      m.body.rotation.y += turn
-      m.head.rotation.y -= turn * 0.66
-      m.body.rotation.x += 0.21 * follow
-      arm.rotation.z += s * 0.41 * raise
-      arm.rotation.x -= m.id === 7 ? 1.23 * charge * fade - 1.97 * follow : 0.24 * raise
-      gun.rotation.y = turn * 0.9
-      gun.rotation.z = turn
-    }
-    if (attack?.i === 3 && m.id === 4 && attack.released) {
-      const spins = Math.min(3, (attack.elapsed - attack.wind) / attack.interval)
-      const leap = Math.sin((spins * Math.PI) / 3)
-      m.body.rotation.y = spins * tau
-      m.body.rotation.z += leap * 0.22
-      m.legs[i].rotation.y = m.body.rotation.y
-      m.legs[i].position.set(
-        s * 0.12 * Math.cos(m.body.rotation.y),
-        m.body.position.y + 0.005,
-        -s * 0.12 * Math.sin(m.body.rotation.y),
-      )
-      m.legs[i].rotation.x -= leap * (i ? 0.77 : 0.29)
-      m.knees[i].rotation.x += leap * (i ? 0.84 : 0.41)
-    } else if (m.id === 4) {
-      m.legs[i].rotation.y = 0
-      m.legs[i].position.set(s * 0.12, m.body.position.y + 0.005, 0)
-    }
-    if (attack?.melee || (attack?.i === 3 && (m.id === 5 || m.id === 7))) {
-      m.knees[i].rotation.x += charge * fade * 0.37
-      m.legs[i].rotation.x -= charge * fade * 0.21
-      if (!i) m.body.position.y -= 0.047 * charge * fade
-    }
-    if (dash > 0 && m.id !== 7) {
-      m.body.rotation.x = 0.71
-      m.legs[i].rotation.x += 0.39
-      if (!raise) arm.rotation.x = 0.68
-    }
-    if (m.id === 7 && i && dash > 0) {
-      arm.rotation.x = -0.74
-      arm.rotation.z = -0.25
-      elbow.rotation.x = -0.61
-      gun.rotation.x = 1.35
-    }
-    if (m.tails[i])
-      m.tails[i].rotation.set(
-        0.077 * Math.sin(t * 4 + i) + 0.46 * walk,
-        0,
-        s * 0.228 + 0.135 * Math.sin(t * 3 + i),
-      )
-  }
-}
-
 // Each helmet has a distinctive faceplate and silhouette. The spines and vanes
 // are part of the suit, so they turn with the torso in third person.
 function regalia(id, b, h, c, a, l) {

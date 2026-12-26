@@ -29,6 +29,12 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
 
+## Reading combat
+
+Watch a creature’s stance as it lines up a strike. Crawlers draw back before lunging. Wisps aim and fold their vanes. Guardians lift both arms before a ground slam. Move when the warning locks. A stunned creature drops its attack.
+
+The red arc around the reticle points toward incoming damage. A brief orange flash shows which enemy took the hit. A critical hit gives a brighter flash and a larger gold number. Rewards arrive on the final hit, even while the creature is still falling.
+
 ## Field guide
 
 - **Striker** uses twin pistols, a piercing shot, a dash and eight guided rockets.
@@ -57,6 +63,7 @@ Follow the orange beacon, activate the gate and hold the perimeter for 27 cumula
 
 - `main.js` handles the hangar, inputs, audio and menus.
 - `run.js` owns run state, enemy attacks, loot and transitions.
+- `motion.js` poses the pilot from actual travel and attack timing. `impact.js` animates creatures, hit reactions and defeat.
 - `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts.
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
 - `world.js` lays out the field. `scenery.js` builds the landmarks and `vista.js` shades the terrain and sky. The landscape and combat markers use the same height function.
