@@ -24,30 +24,34 @@
         ><button id="help">Controls <b>?</b></button>
       </header>
       <section id="roster">
-        <div class="section"><span>SELECT JUMPER</span><em id="index"></em></div>
+        <div class="section"><span>Select Jumper</span><em id="index"></em></div>
         <div id="portraits"></div>
         <div id="title"></div>
         <p id="bio"></p>
-        <div class="tabs"><button id="skills">Abilities</button><button id="load">Loadout</button></div>
+        <div class="tabs">
+          <button id="overview">Overview</button><button id="skills">Skills</button
+          ><button id="load">Loadout</button>
+        </div>
         <div id="details"></div>
       </section>
       <section id="options">
-        <div class="section">DIFFICULTY</div>
+        <div class="section">Difficulty</div>
         <div id="modes"></div>
         <h3 id="diff"></h3>
         <p id="info"></p>
-        <div class="section">MODIFIERS</div>
+        <div class="section">Modifiers</div>
         <div id="mods"></div>
       </section>
       <div id="ready">
-        <div class="rotate">‹ &nbsp; DRAG TO ROTATE &nbsp; ›</div>
-        <button id="start">Deploy <span>❯❯</span></button>
+        <div class="rotate">Drag to rotate</div>
+        <button id="start">Ready</button>
       </div>
     </main>
     <div id="hud" hidden>
       <canvas id="overlay"></canvas>
       <div id="gold"></div>
       <div id="bag"></div>
+      <div id="squad"></div>
       <div id="clock"></div>
       <div id="objective"></div>
       <div id="boss"></div>

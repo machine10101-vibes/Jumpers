@@ -68,7 +68,7 @@ export class Run {
     this.shade = shadow(this.scene, 3)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     this.yaw = 0
-    this.pitch = 0.112
+    this.pitch = 0.163
     this.jump = 0
     this.air = 0
     this.spawnIn = 3
@@ -337,7 +337,7 @@ export class Run {
     this.gateModel.visible = false
     if (this.stage !== 5) {
       this.zone = group(this.scene, ...this.gate.toArray())
-      shell(this.zone, 13)
+      this.fieldTime = shell(this.zone, 13)
       for (let j = 0; j < 88; j++) {
         let a = (tau * j) / 88,
           x = Math.sin(a) * 13,
@@ -396,8 +396,16 @@ export class Run {
     if (a.distanceToSquared(b) < 0.0001) return
     let o = rod(this.scene, color, a, b, r)
     this.fx.push({ o, life })
+    if (r < 0.15) {
+      let flash = glow(this.scene, color.replace('!', ''), ...a.toArray(), 1.65)
+      this.fx.push({ o: flash, life: 0.083 })
+      const flare = glow(this.scene, color.replace('!', ''), ...b.toArray(), 2.34)
+      this.fx.push({ o: flare, life: 0.131 })
+    }
   }
   puff(p, c) {
+    const flare = glow(this.scene, c.slice(1), ...p.toArray(), 4)
+    this.fx.push({ o: flare, life: 0.14 })
     for (let i = 0; i < 9; i++) {
       let o = rock(this.scene, c, p.x, p.y, p.z, 0.117, 0.15, 0.128)
       this.fx.push({
@@ -669,6 +677,17 @@ export class Run {
       [0.68, 3.63, 1.14, 3.31][e.type] +
       Math.sin(t * (e.type === 0 ? 12 : 3)) * (e.type === 1 ? 0.76 : e.boss ? 0.29 : 0.07)
     e.m.rotation.z = Math.sin(t * 6) * 0.053
+    const { legs, mantle } = e.m.userData
+    if (legs)
+      legs.forEach((leg, i) => {
+        const a = 11 * t + Math.PI * i
+        leg.rotation.y = 0.23 * Math.cos(a)
+        leg.rotation.x = 0.23 * Math.max(0, Math.sin(a))
+      })
+    if (mantle) {
+      mantle.rotation.z = this.stage >= 4 ? t * 0.34 : Math.sin(t * 3.4) * 0.086
+      mantle.position.y = 0.64 + 0.121 * Math.cos(t * 3)
+    }
     e.m.scale.setScalar((e.boss ? 2.16 : 1) * (e.cd < 0.48 && e.cd > 0 ? 1.15 : 1))
     e.shade.position.set(e.p.x, y + 0.063, e.p.z)
   }
@@ -742,10 +761,10 @@ export class Run {
     pose(this.model, this.t, move.length(), this.fire > 0 ? 1 : 0, Math.min(1, this.air), this.swap)
     const focus = this.p
       .clone()
-      .add(V(0, 1.97, 0))
-      .addScaledVector(right, 0.61)
+      .add(V(0, 2.91, 0))
+      .addScaledVector(right, 0.116)
     let view = forward.clone().multiplyScalar(Math.cos(this.pitch)).setY(-Math.sin(this.pitch))
-    let gap = 5.77
+    let gap = 6.23
     // Pull the camera forward when a masonry support would hide the player.
     for (let x of [-26, -18, 18, 26])
       for (let z of [-17, 17]) {
@@ -789,6 +808,7 @@ export class Run {
       this.gateModel.visible = this.charged
       this.motes.visible = this.stage !== 5
       if (this.zone) this.zone.visible = !this.charged
+      if (this.zone && this.fieldTime) this.fieldTime.value = this.t
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
