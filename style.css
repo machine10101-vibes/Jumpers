@@ -1233,3 +1233,53 @@ header button,
 .touch #pause {
   left: 14%;
 }
+
+/* The first flight of four sits above the five specialist suits. */
+#portraits {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 0.33rem;
+}
+#portraits button {
+  grid-column: span 2;
+  height: 4.73rem;
+}
+#portraits button:first-child {
+  grid-column: 2 / span 2;
+}
+#portraits button:hover {
+  border-color: #abe8ff;
+}
+#portraits button img {
+  object-position: 50% 30%;
+}
+#title {
+  margin: 0.47rem 0;
+}
+.tabs {
+  margin: 0.45rem 0 0.7rem;
+}
+.row {
+  min-height: 5.1rem;
+  margin-bottom: 0.38rem;
+  padding: 0.38rem;
+}
+#roster {
+  overflow: auto;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+#roster * {
+  touch-action: pan-y;
+}
+#details .row p {
+  line-height: 1.11;
+  margin: 0.12rem 0 0;
+}
+#details .row strong {
+  font-size: 1.33rem;
+}
+#graphics {
+  color: #a1e7ff;
+  letter-spacing: 0.025em;
+}

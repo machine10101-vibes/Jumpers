@@ -98,7 +98,10 @@ export function draw(r) {
       meter(boss.hp / boss.max, Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.max) +
         lords[stage] +
         '<small>' +
-        regions[stage][0] +
+        (boss.cue
+          ? { rail: 'RAIL BEAM', fan: 'VOLLEY', slam: 'GROUND BREAK' }[boss.cue.kind] +
+            (boss.cue.locked ? '  ·  LOCKED' : '  ·  AIMING')
+          : regions[stage][0]) +
         '</small>',
     )
   html(
@@ -124,7 +127,9 @@ export function draw(r) {
   )
   html(
     'bag',
-    r.inv.map((n, i) => (n ? '<div>' + icon(items[i][2]) + '<b>×' + n + '</b></div>' : '')).join(''),
+    r.inv
+      .map((n, i) => (n ? '<div>' + icon(items[i][2]) + '<b>×' + n + '</b></div>' : ''))
+      .join(''),
   )
   let obj = r.near()
   html(
@@ -191,6 +196,11 @@ export function draw(r) {
     c.fillRect(x - width / 2 - 2, y - 2, width + 4, 6 * s)
     c.fillStyle = e.elite === 2 ? '#7fffff' : e.elite ? '#ff7d39' : '#ff5360'
     c.fillRect(x - width / 2, y, (width * e.hp) / e.max, 3 * s)
+    if (e.cue) {
+      const a = e.cue
+      c.fillStyle = a.locked ? '#ff446e' : '#ffe589'
+      c.fillRect(x - width / 2, y + 5 * s, (width * a.elapsed) / (a.wind + a.lock), 2.4 * s)
+    }
     if (e.elite) text(x, y - 5, e.elite === 1 ? 'Cinder' : 'Frost', '#ffe9bc', 13)
   }
   for (let n of r.numbers) {
@@ -256,6 +266,36 @@ export function draw(r) {
     c.lineTo(x + Math.cos(a) * 16 * s, y + Math.sin(a) * 16 * s)
   }
   c.stroke()
+  if (r.cast && !r.cast.released) {
+    const f = r.cast.elapsed / r.cast.wind
+    c.strokeStyle = '#57ffff'
+    c.lineWidth = 3 * s
+    c.beginPath()
+    c.arc(x, y, 21 * s, -tau * 0.25, tau * (0.03 + 0.97 * f - 0.25))
+    c.stroke()
+  }
+  if (r.target?.hp > 0) {
+    const q = project(r.target.p)
+    if (q) {
+      const [u, v] = q
+      c.strokeStyle = '#ffefa3'
+      c.lineWidth = 1.7 * s
+      c.beginPath()
+      for (const k of [-1, 1])
+        for (const h of [-1, 1]) {
+          c.moveTo(u + k * 8 * s, v + h * 16 * s)
+          c.lineTo(u + k * 16 * s, v + h * 16 * s)
+          c.lineTo(u + k * 16 * s, v + h * 8 * s)
+        }
+      c.stroke()
+    }
+  }
+  if (r.t - r.comboAt < 1.12 && [4, 6, 7].includes(r.id)) {
+    for (let i = 0; i < (r.id === 6 ? 4 : 3); i++) {
+      c.fillStyle = i < r.combo ? '#9affff' : '#14162899'
+      c.fillRect(x + s * (i * 9 - (r.id === 6 ? 16 : 12)), y + s * 28, 6.8 * s, 3 * s)
+    }
+  }
   c.shadowBlur = 0
   if (r.flash > 0) {
     let g = c.createRadialGradient(x, y, h * 0.24, x, y, w * 0.56)

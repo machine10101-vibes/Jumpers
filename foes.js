@@ -27,6 +27,35 @@ export function beast(type, stage, elite) {
     orb(p, c, 0, 0.212, -0.067, 0.847, 0.456, 1.01)
     for (let j = 0; j < 4; j++)
       rock(p, j === 0 ? '#f3d199' : d, 0, 0.637 - j * 0.041, 0.231 - 0.3 * j, 0.056, 0.083, 0.231)
+    // Plates meet along the ridge, leaving a luminous gap down each side.
+    for (let s of sides) {
+      for (let j = 0; j < 3; j++) {
+        const z = 0.456 - j * 0.43
+        rock(
+          p,
+          j === 0 ? '#ffde9d' : c,
+          0.442 * s,
+          0.38,
+          z,
+          0.408,
+          0.33,
+          0.408,
+          0.052 * j,
+          0,
+          -0.46 * s,
+        )
+        rod(
+          p,
+          j === 0 ? l : d,
+          V(0.339 * s, 0.597, z + 0.174),
+          V(0.733 * s, 0.291, z + 0.184),
+          0.037,
+          0.44,
+        )
+      }
+      rod(p, d, V(s * 0.227, 0.112, 0.793), V(s * 0.458, 0.444, 0.981), 0.032, 0.35)
+      orb(p, l, s * 0.46, 0.453, 0.985, 0.038, 0.038, 0.038)
+    }
     p.userData.legs = []
     for (let s of sides) {
       for (let i = -1; i <= 1; i++) {
@@ -44,6 +73,11 @@ export function beast(type, stage, elite) {
   } else if (type === 1) {
     rock(p, d, 0, 0, 0, 0.479, 0.65, 0.48)
     rock(p, l, 0, 0, 0.266, 0.29, 0.348, 0.289)
+    hoop(p, l, 0, 0, 0.384, 0.388, 0.035, 0.27)
+    for (let j = 0; j < 6; j++) {
+      const a = (tau * j) / 6
+      rock(p, fire, 0.47 * Math.sin(a), 0.47 * Math.cos(a), 0.214, 0.072, 0.171, 0.084, 0, 0, -a)
+    }
     hoop(p, c, 0, 0, 0, 0.713, 0.085, 0.32)
     for (let s of sides) rock(p, c, s * 0.624, 0.15, 0, 0.21, 0.676, 0.18, 0, 0, -s * 0.575)
     rock(p, fire, 0, -0.62, 0, 0.135, 0.49, 0.12)
@@ -68,26 +102,42 @@ export function beast(type, stage, elite) {
     plate(p, c, 0, 0.111, 0, 1.51, 1.09, 0.97)
     plate(p, d, 0, 0.143, 0.43, 1.22, 0.36, 0.35)
     box(p, l, 0, 0.14, 0.62, 0.736, 0.089, 0.05)
-    for (let s of sides) cyl(p, d, s * 0.56, 0.56, 0.24, 0.273, 1.35, 1, 8, 1.09)
+    for (let j = 0; j < 3; j++) {
+      plate(p, d, 0, -0.14 - j * 0.11, 0.48, 0.84, 0.061, 0.081)
+      plate(p, j === 1 ? l : c, 0, -0.14 - j * 0.11, 0.533, 0.6, 0.02, 0.04)
+    }
+    p.userData.arms = []
+    for (let s of sides) {
+      const arm = group(p, s * 0.556, 0.41, 0)
+      cyl(arm, d, 0, 0.15, 0.24, 0.273, 1.35, 1, 12, 1.09)
+      cyl(arm, c, 0, 0.368, 0.65, 0.291, 0.191, 1, 12, 1.09)
+      cyl(arm, l, 0, 0.477, 0.872, 0.162, 0.094, 1, 12, 1.09)
+      p.userData.arms.push(bake(arm))
+    }
   } else {
     orb(p, d, 0, 0.16, 0, 0.91, 1.19, 0.69)
     rock(p, c, 0, 0.76, -0.15, 1.21, 0.91, 0.86)
     orb(p, fire, 0, 0.24, 0.636, 0.515, 0.52, 0.18)
     orb(p, l, 0, 0.24, 0.745, 0.25, 0.29, 0.19)
-    for (let j = 0; j < 3; j++) rock(p, c, 0, -0.43 - 0.247 * j, 0.23, 0.667 - 0.088 * j, 0.26, 0.467)
+    for (let j = 0; j < 3; j++)
+      rock(p, c, 0, -0.43 - 0.247 * j, 0.23, 0.667 - 0.088 * j, 0.26, 0.467)
+    p.userData.arms = []
     for (let s of sides) {
-      rock(p, c, s * 1.09, 0.424, 0, 0.457, 0.659, 0.524, 0.13, 0, s * 0.53)
-      rod(p, d, V(s * 0.926, 0.33, 0), V(s * 1.5, -0.37, 0.19), 0.238)
-      rock(p, c, s * 1.46, -0.55, 0.245, 0.36, 0.63, 0.391)
+      const arm = group(p, s * 0.926, 0.33, 0)
+      rock(arm, c, s * 0.164, 0.094, 0, 0.457, 0.659, 0.524, 0.13, 0, s * 0.53)
+      rod(arm, d, V(), V(s * 0.574, -0.7, 0.19), 0.238)
+      rock(arm, c, s * 0.534, -0.88, 0.245, 0.36, 0.63, 0.391)
+      hoop(arm, l, s * 0.534, -0.925, 0.245, 0.338, 0.061, Math.PI / 2)
       for (let j = -1; j <= 1; j++)
         rod(
-          p,
+          arm,
           '#fff2be',
-          V(s * 1.46 + 0.159 * j, -0.693, 0.293),
-          V(s * 1.32 + 0.16 * j, -1.46, 0.78),
+          V(s * 0.534 + 0.159 * j, -1.023, 0.293),
+          V(s * 0.394 + 0.16 * j, -1.79, 0.78),
           0.115,
           0.036,
         )
+      p.userData.arms.push(bake(arm))
       rod(p, c, V(s * 0.59, 1, 0), V(s * 0.964, 2.02, -0.38), 0.288, 0.025)
       for (let j = 0; j <= stage; j++)
         rock(
@@ -169,15 +219,66 @@ export function beast(type, stage, elite) {
       }
     }
     bake(mantle)
+    // A concentric iris and alternating teeth frame the attack source.
+    const energy = stage === 1 || stage === 2 ? '!#4befff' : fire
+    hoop(p, d, 0, 0.238, 0.701, 0.565, 0.102)
+    hoop(p, energy, 0, 0.238, 0.802, 0.476, 0.029)
+    for (let j = 0; j < 18; j++) {
+      let a = (tau * j) / 18
+      rock(
+        p,
+        j % 3 === 0 ? l : c,
+        0.57 * Math.sin(a),
+        0.24 + 0.57 * Math.cos(a),
+        0.778,
+        0.046,
+        j % 3 === 0 ? 0.137 : 0.07,
+        0.093,
+        0.2,
+        0,
+        -a,
+      )
+    }
+    if (stage === 1) {
+      const ceramic = '#e5e0dd'
+      orb(p, d, 0, 0.27, -0.39, 1.63, 1.47, 1.06)
+      for (let s of sides) {
+        orb(p, ceramic, s * 0.936, 0.33, 0.036, 0.696, 1.28, 0.657, 0, 0, s * 0.32)
+        orb(p, d, s * 0.948, 0.794, 0.586, 0.314, 0.349, 0.21)
+        orb(p, energy, s * 0.951, 0.796, 0.766, 0.148, 0.148, 0.071)
+        hoop(p, energy, s * 0.95, 0.796, 0.73, 0.225, 0.067)
+        glow(p, '#43dfff', s * 0.95, 0.8, 0.822, 1.87)
+      }
+      orb(p, ceramic, 0, 1.303, -0.194, 1.172, 0.549, 0.792)
+      hoop(p, '!#91eaff', 0, 0.3, -0.33, 2.013, 0.013, 0.43)
+      orb(p, energy, 0, 0.246, 0.832, 0.386, 0.386, 0.203)
+      orb(p, '!#ffffff', 0, 0.246, 0.967, 0.191, 0.191, 0.116)
+    }
     if (stage > 1) hoop(p, l, 0, 0.95, -0.83, 1.68, 0.028)
     if (stage === 5)
       for (let i = 0; i < 12; i++) {
         let a = (tau * i) / 12
-        rock(p, l, 2.02 * Math.sin(a), 0.95 + 2.02 * Math.cos(a), -0.91, 0.087, 0.268, 0.082, 0, 0, -a)
+        rock(
+          p,
+          l,
+          2.02 * Math.sin(a),
+          0.95 + 2.02 * Math.cos(a),
+          -0.91,
+          0.087,
+          0.268,
+          0.082,
+          0,
+          0,
+          -a,
+        )
       }
   }
-  if (elite || type === 1 || boss) glow(p, elite === 2 ? '#26beff' : '#ff4632', 0, 0.1, 0.746, 2.7)
+  if (elite || type === 1 || boss)
+    glow(p, elite === 2 || (boss && stage === 1) ? '#26beff' : '#ff4632', 0, 0.1, 0.746, 2.7)
   bake(p)
+  p.traverse((o) => {
+    if (o.isMesh) o.castShadow = true
+  })
   if (boss) p.scale.setScalar(2.16)
   return p
 }
