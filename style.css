@@ -25,7 +25,8 @@ body {
     600 1.14rem Barlow,
     sans-serif;
 }
-canvas,
+#view,
+#overlay,
 main,
 #hud,
 #modal,
@@ -1283,4 +1284,81 @@ header button,
 #graphics {
   color: #a1e7ff;
   letter-spacing: 0.025em;
+}
+
+article:has(.atlas) {
+  width: 70rem;
+  padding: 1.45rem 1.9rem;
+}
+article:has(.atlas) h2 {
+  margin-bottom: 0.65rem;
+  font: italic 900 2.45rem var(--h);
+  text-transform: uppercase;
+}
+.atlas {
+  display: grid;
+  grid-template-columns: 38rem 1fr;
+  gap: 2.15rem;
+  align-items: center;
+}
+.atlas canvas {
+  width: 100%;
+  border: 1px solid #658393;
+  touch-action: none;
+}
+.atlas aside strong {
+  color: #ff956c;
+  font: 700 1.55rem var(--h);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.altitude {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  color: #cfd5ea;
+  margin: 1.5rem 0;
+  font-size: 1.23rem;
+}
+.altitude i {
+  flex: 1;
+  height: 0.85rem;
+  background: linear-gradient(90deg, #091327, #21545e, #518590, #b5d9de);
+}
+.atlas .key {
+  display: grid;
+  gap: 0.82rem;
+  padding: 1.12rem 0;
+  border-block: 1px solid var(--line);
+}
+.atlas .key span {
+  display: flex;
+  align-items: center;
+  font: 700 1.55rem var(--h);
+}
+.atlas .key span:before {
+  content: '';
+  margin: 0 1rem 0 0.25rem;
+  width: 0.94rem;
+  height: 0.94rem;
+  background: var(--key);
+  border-radius: 100%;
+}
+.atlas .key span:first-child:before {
+  clip-path: polygon(50% 0, 100% 100%, 50% 81%, 0 100%);
+  border-radius: 0;
+  height: 1.2rem;
+}
+.atlas aside p {
+  margin-top: 1rem;
+  min-height: 3.4rem;
+  color: #cfd5ea;
+  font-size: 1.48rem;
+}
+article:has(.atlas) button {
+  font-size: 1.54rem;
+  width: 47.8%;
+  margin: 1rem 1.8% 0 0;
+  text-align: center;
+  white-space: nowrap;
 }

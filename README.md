@@ -25,6 +25,8 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Utility and special | Shift and R | Move and Skill |
 | Equipment | Q | Gear |
 | Interact | E | Use |
+| Read terrain map | M | Pause → Terrain map |
+| Take a cyan launch pad | Space or E | Up arrow or Use |
 | Pause and inspect build | P or Tab | Pause icon |
 
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
@@ -57,7 +59,13 @@ Hunt crawlers, airborne hunters and artillery constructs. Jump over ground warni
 
 The scrapper converts up to ten copies of one item into scrap. A printer exchanges one piece for its displayed item. A cauldron trades three for four copies. Review the exact payment before confirming. Scrap goes first. Rocket pods and arc relays can trigger each other once per hit chain.
 
-Follow the orange beacon, activate the gate and hold the perimeter for 27 cumulative seconds. Kill the guardian and interact again to jump. Pressure rises with elapsed time and stages. On the fifth stage use an outer prong **before** activation to choose a harder Planet loop with more loot stations. Leave it aligned to the Moon to fight the Regent of Silence.
+## Exploring the regions
+
+Each region spans about 135 m on a side, three times the original ground area. Climb on foot or use the six cyan launch pads to cross ravines and reach the high ground. You can fire in flight. Each golden summit cache offers a free item and summons two elites when opened.
+
+The read-only map shows elevation, launch pads and your position. The gate moves between five possible clearings each visit. Scout for the red-orange particles rising above it. There are no waypoints or gate markers.
+
+Activate the gate and hold the perimeter for 27 cumulative seconds. Kill the guardian and interact again to jump. Pressure rises with elapsed time and stages. On the fifth stage use an outer prong **before** activation to choose a harder Planet loop with more loot stations. Leave it aligned to the Moon to fight the Regent of Silence.
 
 ## Project layout
 
@@ -66,6 +74,7 @@ Follow the orange beacon, activate the gate and hold the perimeter for 27 cumula
 - `motion.js` poses the pilot from actual travel and attack timing. `impact.js` animates creatures, hit reactions and defeat.
 - `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts.
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
+- `terrain.js` defines the shared height fields and portal sites. `traversal.js` places launch pads, summit caches and loot. `atlas.js` draws the terrain map.
 - `world.js` lays out the field. `scenery.js` builds the landmarks and `vista.js` shades the terrain and sky. The landscape and combat markers use the same height function.
 - `foes.js` and `models.js` assemble the characters. `lens.js` handles the finishing pass before the HUD.
 - `hud.js`, `icons.js` and `style.css` draw the interface.

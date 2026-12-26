@@ -1,3 +1,4 @@
+import { clearPath } from './terrain.js'
 import { tau } from './models.js'
 import { regions } from './world.js'
 import { lords } from './foes.js'
@@ -12,7 +13,7 @@ const meter = (fraction, text = '') =>
   text +
   '</span></i>'
 export function draw(r) {
-  const { ctx: c, cam, p, $, stats, boss, stage, t, gate } = r,
+  const { ctx: c, cam, p, $, stats, boss, stage, t } = r,
     w = c.canvas.width,
     h = c.canvas.height,
     s = Math.max(0.7, Math.min(w / 1100, h / 619)),
@@ -174,9 +175,17 @@ export function draw(r) {
     c.fillText(str, x, y)
   }
   for (let o of r.objects) {
-    if (o.used || o.type === 'Gate' || (o.type === 'Prong' && boss)) continue
+    if (o.used || o.type === 'Gate' || o.type === 'Prong') continue
     let d = p.distanceTo(o.p)
-    if (d > 18) continue
+    if (o.type === 'Launch' || o.type === 'Cache') {
+      const lift = o.type === 'Launch'
+      if (d > (lift ? 25 : 39) || d < 3) continue
+      const q = project(o.p, lift ? 3.1 : 4.8)
+      if (q && clearPath(p, o.p, stage, 2, lift ? 3 : 5))
+        text(...q, lift ? '↑ ' + o.label : '◆ Free cache', lift ? '#92ffff' : '#ffdb67', 14)
+      continue
+    }
+    if (d > 18 || !clearPath(p, o.p, stage, 2, 1.3)) continue
     let q = project(o.p, o.type === 'Chest' ? 1.55 : 2.46)
     if (!q) continue
     let price = r.price(o)
@@ -189,7 +198,7 @@ export function draw(r) {
   }
   for (let e of r.enemies) {
     let q = project(e.p, e.boss ? 5.3 : 1.22)
-    if (!q || e.boss || !e.m.visible) continue
+    if (!q || e.boss || !e.m.visible || !clearPath(cam.position, e.p, stage, 0, 0.5)) continue
     let [x, y] = q,
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
@@ -226,36 +235,6 @@ export function draw(r) {
     c.lineTo(-5 * s, 5 * s)
     c.fill()
     c.restore()
-  }
-  if (!moon && (!r.inside || !boss || r.charged)) {
-    let q = project(gate, 4.62),
-      a = Math.atan2(gate.x - p.x, p.z - gate.z) - r.yaw
-    let x = q ? q[0] : w * (0.5 + 0.45 * Math.sign(Math.sin(a))),
-      y = q ? q[1] : h * 0.52
-    text(
-      Math.max(43, Math.min(w - 43, x)),
-      Math.max(h * 0.18, y),
-      '◇ ' + Math.round(p.distanceTo(gate)) + ' m',
-      '#ff946e',
-      18,
-    )
-  }
-  if (!moon && boss && !r.charged) {
-    const q = project(gate, 0.79) || [w * 0.5, h * 0.81]
-    const u = Math.max(0.12 * w, Math.min(0.88 * w, q[0]))
-    // Keep the charge counter clear of the sight and the pilot.
-    const v =
-      Math.abs(u - w * 0.5) < w * 0.072 && q[1] > h * 0.44
-        ? h * 0.883
-        : Math.min(h * 0.8, Math.max(h * 0.31, q[1]))
-    text(u, v - 12 * s, Math.floor(r.charge) + '%', '#fff1dc', 15)
-    c.strokeStyle = '#ff525a'
-    c.lineWidth = 3 * s
-    c.beginPath()
-    c.arc(u, v + 6 * s, 8 * s, Math.PI, tau)
-    c.moveTo(u - 13 * s, v + 7 * s)
-    c.lineTo(u + 13 * s, v + 7 * s)
-    c.stroke()
   }
   let x = w / 2,
     y = h / 2

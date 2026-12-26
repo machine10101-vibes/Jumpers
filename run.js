@@ -1,3 +1,13 @@
+import { LIMIT, START, gateSite, clearPath } from './terrain.js'
+import {
+  animatePads,
+  buildRoutes,
+  fly,
+  launch,
+  scatterLoot,
+  openSite,
+  pillars,
+} from './traversal.js'
 import { animateEnemy, fall, impact, hurt, tintPilot } from './impact.js'
 import { collapse, locomotion } from './motion.js'
 import * as T from 'three'
@@ -12,7 +22,7 @@ import { draw, clock } from './hud.js'
 const rand = Math.random,
   ri = (n) => Math.floor(n * rand()),
   dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-const clamp = (x, r = 39) => Math.min(r, Math.max(-r, x))
+const clamp = (x) => Math.min(LIMIT, Math.max(-LIMIT, x))
 const types = ['Chest', 'Drone', 'Market', 'Shrine', 'Scrapper', 'Printer', 'Cauldron']
 const costs = [1, 1.6, 1.26, 1.1, 0, 0, 0]
 const hotkeys = ['M1', 'M2', 'ShiftLeft', 'KeyR', 'KeyQ']
@@ -73,7 +83,7 @@ export class Run {
     this.model = pilot(this.id, this.alt)
     this.scene.add(this.model.root)
     this.p = this.model.root.position
-    this.p.set(0, this.ground(0, 23), 23)
+    this.p.set(0, this.ground(0, START), START)
     this.shade = shadow(this.scene, 3)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     this.yaw = 0
@@ -110,7 +120,7 @@ export class Run {
     this.boss = null
     this.charge = 0
     this.planet = false
-    this.gate = this.add('Gate', this.stage === 5 ? 0 : ri(19) - 9, -12 - ri(11)).p
+    this.gate = this.add('Gate', ...gateSite(this.stage)).p
     this.motes = group(this.scene, ...this.gate.toArray())
     for (let j = 0; j < 52; j++) {
       let a = rand() * tau
@@ -120,35 +130,39 @@ export class Run {
         Math.sin(a) * (1 + 4 * rand()),
         rand() * 12,
         Math.cos(a) * (1 + rand() * 4),
-        0.042,
-        0.11,
-        0.042,
+        0.075,
+        0.16,
+        0.075,
       )
     }
     this.gateModel = this.objects.find((o) => o.type === 'Gate').model
     if (this.stage === 4)
       for (let s of [-1, 1]) this.add('Prong', this.gate.x + s * 4.7, this.gate.z)
-    this.add('Chest', -3, 16)
-    this.add('Market', 6, 12)
-    this.add('Drone', -9, 7)
-    types.slice(3).forEach((type, i) => this.add(type, [-13, 14, 16, -17][i], [-5, 5, -8, 8][i]))
-    let budget = 15 + Math.min(this.loops * 6, 54)
-    for (
-      let j = 0;
-      j < budget * 8 && this.objects.length < budget + (this.stage === 4 ? 10 : 8);
-      j++
-    ) {
-      let x = rand() * 68 - 34,
-        z = rand() * 68 - 34
-      if (this.objects.some((o) => dist(o.p, { x, z }) < 5) || dist(this.p, { x, z }) < 7) continue
-      this.add(j % 3 === 0 ? types[ri(4)] : 'Chest', x, z)
-    }
+    buildRoutes(this)
+    this.add('Chest', -3, START - 7)
+    this.add('Market', 5, START - 6)
+    this.add('Drone', -8, START - 3)
+    // Preserve a reliable crafting stop near the middle of every run.
+    types.slice(3).forEach((type, i) => {
+      const cx = [-15, 15, 14, -14][i],
+        cz = [-6, 6, -9, 8][i]
+      for (let k = 0; k < 250; k++) {
+        const x = cx + Math.sin(k * 2.4) * Math.sqrt(k),
+          z = cz + Math.cos(k * 2.4) * Math.sqrt(k)
+        if (openSite(this, x, z)) {
+          this.add(type, x, z)
+          return
+        }
+      }
+      this.add(type, cx, cz)
+    })
+    scatterLoot(this)
     for (let d of this.drones) {
       d.model = station('Drone')
       this.scene.add(d.model)
     }
     for (let j = 0; j < 4 * (this.mods[0] ? 2 : 1); j++)
-      this.spawn(j % 3, [-1, 6, -10, 12][j % 4] + ri(3), [10, 3, -2, -9][j % 4] - ri(3))
+      this.spawn(j % 3, [-1, 6, -10, 12][j % 4] + ri(3), START - [12, 19, 23, 29][j % 4] - ri(3))
     this.zone = null
     if (this.stage === 5) this.activate()
     this.bar()
@@ -176,8 +190,7 @@ export class Run {
       .join('')
     this.labels = [...this.$('bar').querySelectorAll('label')]
   }
-  add(type, x, z) {
-    let model = station(type)
+  add(type, x, z, model = station(type)) {
     this.scene.add(model)
     let p = model.position
     p.set(x, this.ground(x, z), z)
@@ -193,6 +206,8 @@ export class Run {
       .filter(
         (o) =>
           !o.used &&
+          !this.flight &&
+          Math.abs(o.p.y - this.p.y) < 2.35 &&
           dist(o.p, this.p) < (o.type === 'Gate' ? 3.3 : 2.85) &&
           !(o.type === 'Prong' && this.boss),
       )
@@ -200,6 +215,10 @@ export class Run {
   }
   action(o) {
     switch (o.type) {
+      case 'Launch':
+        return 'Launch to ' + o.label
+      case 'Cache':
+        return 'Open free summit cache · Elite ambush'
       case 'Gate':
         return this.charged
           ? 'Jump to ' + regions[route(this.stage, this.loops, this.planet).stage][0]
@@ -253,6 +272,10 @@ export class Run {
     if (!o || this.done) return
     const cost = this.price(o),
       kind = o.type
+    if (kind === 'Launch') {
+      launch(this, o)
+      return
+    }
     if (kind === 'Gate') {
       if (this.charged) {
         Object.assign(this, route(this.stage, this.loops, this.planet))
@@ -343,7 +366,12 @@ export class Run {
       )
     }
     spend()
-    if (kind === 'Drone') {
+    if (kind === 'Cache') {
+      this.award(o.reward)
+      this.say('Summit cache opened · Two elites incoming')
+      this.spawn(1, undefined, undefined, true)
+      this.spawn(0, undefined, undefined, true)
+    } else if (kind === 'Drone') {
       let model = station(kind)
       this.scene.add(model)
       let healer = this.drones.length % 2 === 1
@@ -356,7 +384,7 @@ export class Run {
     } else this.award(o.reward)
   }
   activate() {
-    this.boss = this.spawn(3, this.gate.x, this.stage === 5 ? 0 : this.gate.z - 8)
+    this.boss = this.spawn(3, this.gate.x, this.stage === 5 ? this.gate.z + 11 : this.gate.z - 8)
     this.gateModel.visible = false
     if (this.stage !== 5) {
       this.zone = group(this.scene, ...this.gate.toArray())
@@ -383,8 +411,16 @@ export class Run {
     const a = rand() * tau,
       r = 14 + rand() * 12,
       boss = type === 3
-    x = clamp(x ?? this.p.x + Math.sin(a) * r)
-    z = clamp(z ?? this.p.z + Math.cos(a) * r)
+    if (x == null && z == null) {
+      // Reflect edge spawns into the field instead of stacking them on the player.
+      for (let j = 0; j < 12; j++) {
+        x = clamp(this.p.x + Math.sin(a + j * 2.4) * r)
+        z = clamp(this.p.z + Math.cos(a + j * 2.4) * r)
+        if (dist(this.p, { x, z }) > 12 && pillars.every((p) => dist({ x, z }, p) > 2)) break
+      }
+    }
+    x = clamp(x)
+    z = clamp(z)
     let elite =
       !boss && (forceElite || rand() < Math.min(0.44, 0.055 * this.stats.pressure)) ? 1 + ri(2) : 0
     let visual = beast(type, this.stage, elite),
@@ -530,6 +566,7 @@ export class Run {
           eligible:
             e.p.clone().sub(this.p).dot(d) > -0.38 &&
             depth > 2 &&
+            clearPath(this.p, e.p, this.stage, 1.53) &&
             (offset <= radius || (this.id === 1 && offset < depth * 0.88)),
         }
       })
@@ -572,6 +609,7 @@ export class Run {
         this.dash = this.immune = 2
         this.guard.visible = true
       } else {
+        this.flight = null
         this.dash = id === 3 ? 0.45 : id === 6 ? 0.179 : 0.233
         this.immune = this.dash + 0.18
         if (id === 1 || id === 4 || id === 5) this.jump = id === 4 ? 13.5 : 10.7
@@ -725,6 +763,8 @@ export class Run {
     let d = dist(e.p, this.p),
       dir = this.p.clone().sub(e.p).setY(0).normalize()
     let t = this.t + e.phase
+    const blocked =
+      (e.type === 1 || e.boss) && d < 42 && !clearPath(e.p, this.p, this.stage, 0, 1.1)
     e.stun -= dt
     e.recoil = Math.max(0, e.recoil - dt)
     const oldX = e.p.x,
@@ -740,7 +780,7 @@ export class Run {
       if (e.recoil <= 0) {
         e.face.lerp(dir, Math.min(1, dt * 4)).normalize()
         e.m.rotation.y = Math.atan2(e.face.x, e.face.z)
-        let desired = [1.6, 10, 17, 8][e.type],
+        let desired = blocked ? 2 : [1.6, 10, 17, 8][e.type],
           speed = [4.9, 3.6, 2, 2.9][e.type] * (1 + Math.min(0.7, this.stats.pressure * 0.07))
         if (d > desired) e.p.addScaledVector(dir, speed * dt)
         if ((e.type === 1 || (e.type === 0 && d > 5) || e.boss) && d < 24)
@@ -748,7 +788,7 @@ export class Run {
         e.p.x = clamp(e.p.x)
         e.p.z = clamp(e.p.z)
       }
-      if (e.cd <= 0 && d < [3.3, 27, 31, 40][e.type]) this.prepare(e)
+      if (e.cd <= 0 && !blocked && d < [3.3, 27, 31, 40][e.type]) this.prepare(e)
     }
     const c = e.cue,
       wind = c ? Math.min(1, c.elapsed / c.wind) : 0
@@ -802,7 +842,13 @@ export class Run {
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
     this.guard.visible = this.id === 7 && this.dash > 0
-    if (this.dash > 0 && this.id !== 7) {
+    if (!this.flight && !this.air && k('Space')) {
+      const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
+      if (pad) launch(this, pad)
+    }
+    const flying = !!this.flight
+    if (flying) fly(this, dt)
+    else if (this.dash > 0 && this.id !== 7) {
       const travel =
         this.id === 6 && move.lengthSq() > 0.01
           ? move.clone().normalize()
@@ -843,22 +889,29 @@ export class Run {
     } else this.p.addScaledVector(move, speed * dt)
     this.p.x = clamp(this.p.x)
     this.p.z = clamp(this.p.z)
-    // Pillar and tree collision stays in sync with the landmark positions.
-    for (let x of [-26, -18, 18, 26])
-      for (let z of [-17, 17]) {
-        let delta = this.p
-          .clone()
-          .sub(V(x, 0, z))
-          .setY(0)
-        if (delta.length() < 1.52)
-          this.p.addScaledVector(delta.clone().normalize(), 1.52 - delta.length())
+    if (!flying) {
+      for (const { x, z } of pillars) {
+        const dx = this.p.x - x,
+          dz = this.p.z - z,
+          d = Math.hypot(dx, dz)
+        if (d < 1.52) {
+          this.p.x = x + (d ? dx / d : 1) * 1.52
+          this.p.z = z + (d ? dz / d : 0) * 1.52
+        }
       }
-    let y = this.ground(this.p.x, this.p.z)
-    if (this.air === 0 && k('Space')) this.jump = 10.5
-    this.jump -= dt * 24
-    this.air = Math.max(0, this.air + this.jump * dt)
-    if (!this.air) this.jump = 0
-    this.p.y = y + this.air
+    }
+    const y = this.ground(this.p.x, this.p.z)
+    if (!flying) {
+      if (this.air === 0 && k('Space')) this.jump = 10.5
+      // In the air use absolute height, so rising slopes catch the feet
+      // and a downhill jump continues smoothly over a lip.
+      if (this.air > 0 || this.jump > 0) {
+        this.jump -= dt * 24
+        this.air = Math.max(0, this.p.y + this.jump * dt - y)
+        if (!this.air) this.jump = 0
+      }
+      this.p.y = y + this.air
+    }
     this.shade.position.set(this.p.x, y + 0.044, this.p.z)
     this.model.root.rotation.y = Math.PI - this.yaw
 
@@ -884,13 +937,19 @@ export class Run {
     this.followDistance += (distance - this.followDistance) * (1 - Math.exp(-dt * 9))
     let gap = this.followDistance
     // Pull the camera forward when a masonry support would hide the player.
-    for (let x of [-26, -18, 18, 26])
-      for (let z of [-17, 17]) {
-        let rel = focus.clone().sub(V(x, focus.y, z)),
-          along = rel.dot(view)
-        if (along > 0 && along < gap + 1 && rel.addScaledVector(view, -along).length() < 1.43)
-          gap = Math.max(1.48, along - 1.52)
+    for (const { x, z } of pillars) {
+      let rel = focus.clone().sub(V(x, focus.y, z)),
+        along = rel.dot(view)
+      if (along > 0 && along < gap + 1 && rel.addScaledVector(view, -along).length() < 1.43)
+        gap = Math.max(1.48, along - 1.52)
+    }
+    // Trace the full boom. Testing only the lens misses a crest in between.
+    for (let d = 1.4; d <= gap; d += 0.42) {
+      if (focus.y - view.y * d < this.ground(focus.x - view.x * d, focus.z - view.z * d) + 0.55) {
+        gap = Math.max(1.4, d - 0.45)
+        break
       }
+    }
     this.cam.position.copy(focus).addScaledVector(view, -gap)
     let cp = this.cam.position
     cp.y = Math.max(cp.y, this.ground(cp.x, cp.z) + 0.56)
@@ -931,6 +990,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    animatePads(this)
     tintPilot(this)
     for (let i = 0; i < 5; i++) this.cd[i] = Math.max(0, this.cd[i] - dt)
     animatePilot(this, dt)

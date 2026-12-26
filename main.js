@@ -1,3 +1,4 @@
+import { chart } from './atlas.js'
 import { lens } from './lens.js'
 import './style.css'
 import * as T from 'three'
@@ -23,7 +24,7 @@ const renderer = createRenderer()
 const finishFrame = lens(renderer)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
-const cam = new T.PerspectiveCamera(36, 1, 0.05, 240)
+const cam = new T.PerspectiveCamera(36, 1, 0.05, 360)
 const touch = navigator.maxTouchPoints > 0
 document.body.classList.toggle('touch', touch)
 let scene,
@@ -287,7 +288,7 @@ function close() {
 function controls() {
   popup(
     'Controls',
-    '<p><strong>WASD</strong> Move &nbsp; · &nbsp; <strong>Space</strong> Jump &nbsp; · &nbsp; <strong>F</strong> Sprint<br>Move the mouse to aim. Click the field to capture it or drag to look. Escape releases it.<br><strong>M1 / M2</strong> Fire / secondary &nbsp; · &nbsp; <strong>Shift</strong> Utility<br><strong>R</strong> Special &nbsp; · &nbsp; <strong>Q</strong> Equipment &nbsp; · &nbsp; <strong>E</strong> Interact<br><strong>Tab</strong> Inventory &nbsp; · &nbsp; <strong>P</strong> Pause</p><p>On touchscreens, push the stick fully to sprint. Drag the field to aim and hold the skill buttons to attack.</p><p>Aim as the cyan ring fills. Hold Fire for combos. Bright red ground marks lock in place before impact. Sidestep beam lanes and jump over circles.</p><p>High uses native resolution, Ultra supersamples where possible, and Adaptive scales to frame time.</p><p>Follow the orange beacon. Defeat its guardian and stay inside the dome to charge it. Use the gate again to travel. On stage five, set the route at an outer prong before activation.</p>',
+    '<p><strong>WASD</strong> Move &nbsp; · &nbsp; <strong>Space</strong> Jump &nbsp; · &nbsp; <strong>F</strong> Sprint<br>Move the mouse to aim. Click the field to capture it or drag to look. Escape releases it.<br><strong>M1 / M2</strong> Fire / secondary &nbsp; · &nbsp; <strong>Shift</strong> Utility<br><strong>R</strong> Special &nbsp; · &nbsp; <strong>Q</strong> Equipment &nbsp; · &nbsp; <strong>E</strong> Interact<br><strong>Tab</strong> Inventory &nbsp; · &nbsp; <strong>P</strong> Pause</p><p>Use M or Pause → Terrain map to study the elevation. Stand on cyan arrows and jump or interact to launch. Gold beams mark free summit caches. Opening one summons two elites.</p><p>On touchscreens, push the stick fully to sprint. Drag the field to aim and hold the skill buttons to attack.</p><p>Aim as the cyan ring fills. Hold Fire for combos. Bright red ground marks lock in place before impact. Sidestep beam lanes and jump over circles.</p><p>High uses native resolution, Ultra supersamples where possible, and Adaptive scales to frame time.</p><p>Scout the hills for red-orange particles above the hidden gate. Defeat its guardian and stay inside the dome to charge it. Use the gate again to travel. On stage five, set the route at an outer prong before activation.</p>',
     [['Back', run ? pause : null, true]],
   )
 }
@@ -299,10 +300,14 @@ function toggle() {
 }
 $('sound').onclick = toggle
 $('sound').innerHTML = icon('sound')
+function mapScreen() {
+  chart(run, popup, lock, pause)
+}
 function pause() {
   if (!run || run.done) return
   popup('Paused', run.inventory(), [
     ['Resume', lock, true],
+    ['Terrain map · M', mapScreen],
     ['Controls', controls],
     [
       qualityName(),
@@ -374,6 +379,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault()
   if (e.repeat) return
   if (modal) {
+    if (e.code === 'KeyM' && document.querySelector('.atlas')) {
+      close()
+      lock()
+      return
+    }
     if (['Escape', 'Tab', 'KeyP'].includes(e.code) && !run?.done) {
       close()
       if (run) lock()
@@ -385,6 +395,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (['Escape', 'KeyP', 'Tab'].includes(e.code)) return pause()
+  if (e.code === 'KeyM' && !run.done) return mapScreen()
   if (e.code === 'Space') e.preventDefault()
   run.press(e.code)
   if (e.code === 'KeyE') run.interact()
