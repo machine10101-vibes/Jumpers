@@ -626,3 +626,118 @@ test('moving an undiscovered gate leaves both HUD and terrain map unchanged', as
     document.querySelector = original
   }
 })
+
+test('a mortar shell follows its locked patch and disappears on interruption', () => {
+  const r = game()
+  const e = dummy(r, 2, 12)
+  e.cd = r.immune = 0
+  advance(r, 0.55)
+  const cue = e.cue
+  assert.equal(cue.kind, 'mortar')
+  const patch = cue.zones[0].o
+  const shell = patch.children[0]
+  const launch = shell.position.clone()
+  r.p.x += 8
+  advance(r, 0.39)
+  assert.ok(shell.position.y > launch.y + 1)
+  advance(r, 0.48)
+  assert.ok(shell.position.distanceTo(cue.target) < 2.5)
+  assert.equal(r.hp, r.max)
+  e.stun = 1
+  r.step(0.02)
+  assert.equal(patch.parent, null)
+  assert.equal(e.cue, null)
+  assert.equal(e.attacks, 0)
+})
+
+test('guardian fan indicators match projectiles even at the phase change', () => {
+  const r = game()
+  const e = dummy(r, 3, 12)
+  e.attacks = 1
+  e.cd = 0
+  advance(r, 0.88)
+  const { rays } = e.cue
+  const visible = () => rays.filter(({ line }) => line.visible)
+  assert.equal(visible().length, 2)
+  e.hp = 0.4 * e.max
+  advance(r, 0.24)
+  assert.equal(visible().length, 4)
+  const paths = visible().map(({ line }) => new T.Vector3(0, 1, 0).applyQuaternion(line.quaternion))
+  advance(r, 0.06)
+  assert.equal(e.cue, null)
+  assert.ok(rays.every(({ line }) => !line.parent))
+  assert.equal(r.shots.length, 5)
+  for (const d of paths) assert.ok(r.shots.some(({ v }) => d.angleTo(v) < 0.025))
+})
+
+test('tracers retain the release point and expire, including after a kill', () => {
+  const r = game(0)
+  const e = dummy(r, 2, 9)
+  e.hp = 1
+  r.skill(0)
+  advance(r, 0.08)
+  assert.equal(r.confirm.rank, 3)
+  const trace = r.fx.find((f) => f.o.material?.uniforms?.bend).o
+  const target = trace.material.uniforms.end.value
+  const z = target.z
+  e.p.z += 10
+  assert.equal(target.z, z)
+  advance(r, 0.86)
+  assert.equal(trace.parent, null)
+  assert.equal(r.fx.length, 0)
+  assert.equal(r.numbers.length, 0)
+})
+
+test('Kestrel nocks an arrow during draw and releases it with the string', () => {
+  const r = game(1)
+  dummy(r, 1, 11)
+  const { arrow, strings } = r.model.guns[1].userData
+  r.skill(0)
+  advance(r, 0.14)
+  assert.equal(arrow.visible, true)
+  assert.ok(Math.abs(arrow.position.z - (-0.07 - strings[0].scale.z * 0.172)) < 0.001)
+  advance(r, 0.12)
+  assert.equal(arrow.visible, false)
+})
+
+test('a shield block emits sparks without triggering damage or flinch', () => {
+  const r = game(7)
+  dummy(r)
+  r.skill(2)
+  advance(r, 0.22)
+  r.harm(77)
+  assert.equal(r.guard.userData.lastBlock, r.t)
+  assert.equal(r.hp, r.max)
+  assert.equal(r.model.hurt, undefined)
+  assert.ok(r.fx.length > 0)
+  advance(r, 0.45)
+  assert.equal(r.fx.length, 0)
+})
+
+test('both Foundry cannons, Bulldoze and the Arc mine leave finite effects that expire', () => {
+  const r = game(3)
+  const e = dummy(r, 2, 3)
+  e.stun = 10
+  r.skill(0)
+  advance(r, 0.2)
+  assert.ok(e.hp < e.max)
+  const afterRotor = e.hp
+  assert.ok(r.skill(3))
+  assert.ok(r.skill(0))
+  advance(r, 0.5)
+  assert.ok(e.hp < afterRotor)
+  const afterShell = e.hp
+  assert.ok(r.skill(4))
+  advance(r, 0.3)
+  assert.ok(e.hp < afterShell)
+  const afterMine = e.hp
+  assert.ok(r.skill(2))
+  advance(r, 0.08)
+  assert.ok(e.hp < afterMine)
+  for (const { o } of r.fx) {
+    o.updateMatrixWorld()
+    o.traverse((node) => assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
+  }
+  advance(r, 1.1)
+  assert.equal(r.fx.length, 0)
+})

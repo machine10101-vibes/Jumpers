@@ -520,6 +520,13 @@ export function pilot(id, alt = false) {
         gun.userData.strings.push(string)
         rod(gun, lamp, V(0.041, k * 0.41, 0.187), V(0.028, k * 0.676, 0.119), 0.011)
       }
+      const arrow = (gun.userData.arrow = group(gun))
+      rod(arrow, lamp, V(), V(0, 0, 1.06), 0.013)
+      rod(arrow, '!#fffef1', V(0, 0, 1.03), V(0, 0, 1.32), 0.064, 0.01, 4)
+      for (const k of sides)
+        rod(arrow, lamp, V(0, 0.071 * k, 0.025), V(0, 0, 0.237), 0.032, 0.21, 4)
+      bake(arrow)
+      arrow.visible = false
       rock(gun, lamp, 0, 0, 0.136, 0.044, 0.098, 0.053)
     } else if (heavy) {
       cyl(gun, midnight, 0, 0, 0.13, 0.173, 0.361, 1, 10, Math.PI / 2)

@@ -1,0 +1,129 @@
+import * as T from 'three'
+import { V, mesh, group, rod, orb, bake } from './models.js'
+import { glow } from './world.js'
+
+// Hitscan weapons leave the full path on the contact frame. A hot pulse
+// runs down that path while the wake cools, without adding travel latency.
+const strip = new T.PlaneGeometry(1, 1, 48, 1)
+const vertexShader = `
+  uniform vec3 start, end, bend;
+  uniform float width, age, noise;
+  varying vec2 v;
+  varying float depth;
+  vec3 path(float u){
+    float k=4.*u*(1.-u);
+    vec3 jitter=noise*vec3(sin(u*124.),cos(u*67.+age*6.),sin(82.*u));
+    return mix(start,end,u)+k*(bend+jitter);
+  }
+  void main(){
+    float u=uv.x;
+    vec3 p=(viewMatrix*vec4(path(u),1.)).xyz;
+    vec3 tangent=mat3(viewMatrix)*(path(u+.005)-path(u-.005));
+    vec3 side=cross(tangent,p);
+    side=dot(side,side)<1.e-10?vec3(1.,0.,0.):normalize(side);
+    v=vec2(u,uv.y*2.-1.);
+    depth=-p.z;
+    p+=side*v.y*max(width*4.5,.005*depth);
+    gl_Position=projectionMatrix*vec4(p,1.);
+  }`
+const fragmentShader = `
+  uniform vec3 tint;
+  uniform float age;
+  varying vec2 v;
+  varying float depth;
+  void main(){
+    float u=v.x, d=abs(v.y);
+    float pulse=1.-smoothstep(.0,.19,abs(u-.09-1.8*age));
+    float core=1.-smoothstep(.035,.21+.16*pulse,d+age*.14);
+    float flow=sin(26.*u-14.*age)*.27;
+    float braid=1.-smoothstep(.0,.09,abs(v.y-flow));
+    float halo=pow(max(0.,1.-d),2.);
+    float opacity=(core*.9+halo*(.42+pulse*.55)+.24*braid)*(1.-age*age);
+    gl_FragColor=vec4(mix(tint,vec3(1.),core*.85),opacity*smoothstep(.6,2.2,depth));
+    #include <colorspace_fragment>
+  }`
+
+export function tracer(r, a, b, color, width, life, bend = V(), noise = 0) {
+  if (a.distanceToSquared(b) < 0.0001) return
+  const age = { value: 0 }
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      age,
+      start: { value: a.clone() },
+      end: { value: b.clone() },
+      bend: { value: bend },
+      noise: { value: noise },
+      width: { value: width },
+      tint: { value: new T.Color(color.slice(1)) },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader,
+    fragmentShader,
+  })
+  mat.userData.temp = true
+  const o = mesh(r.scene, strip, mat)
+  o.frustumCulled = false
+  r.fx.push({
+    o,
+    life,
+    update(f) {
+      age.value = f
+    },
+  })
+}
+
+// A short blast cone in the shot direction and two lateral jets, aligned
+// with the weapon even when the player turns away after firing.
+export function discharge(r, origin, end, color, size) {
+  const forward = end.clone().sub(origin)
+  if (forward.lengthSq() < 0.0001) return
+  const o = group(r.scene, ...origin.toArray())
+  const aim = new T.Quaternion().setFromUnitVectors(V(0, 0, 1), forward.normalize())
+  rod(o, '!#fffce4', V(), V(0, 0, 1.18), 0.115, 0.01, 5)
+  for (const side of [-1, 1]) {
+    rod(o, color, V(), V(0.46 * side, 0, 0.31), 0.076, 0.02, 4)
+    rod(o, color, V(), V(0, 0.27 * side, 0.49), 0.062, 0.01, 4)
+  }
+  const halo = glow(o, color.slice(1), 0, 0, 0.24, 2.25)
+  r.fx.push({
+    o,
+    life: 0.105,
+    update(f) {
+      o.scale.setScalar(size * (1 - f * f))
+      o.quaternion.copy(aim)
+      o.rotateZ(f * 1.2)
+      halo.material.opacity = 0.86 * (1 - f)
+    },
+  })
+}
+
+// This is a child of the locked warning, so interruption removes the shell
+// and its trail immediately. Ground contact uses the exact warning clock.
+export function mortarShell(r, e, zone) {
+  const color = e.elite === 2 ? '!#62edff' : '!#ff672a'
+  const arm = e.visual.userData.arms[e.attacks % 2]
+  const start = arm.localToWorld(V(0, 0.477, 0.87))
+  const end = zone.center.clone()
+  end.y = r.ground(end.x, end.z) + 0.12
+  const lift = 3.6 + start.distanceTo(end) * 0.22
+  const body = group(zone.o)
+  orb(body, '!#fffbd5', 0, 0, 0, 0.23, 0.23, 0.31)
+  for (let j = 0; j < 5; j++) {
+    const a = j * Math.PI * 0.4
+    rod(body, color, V(0.19 * Math.cos(a), 0.19 * Math.sin(a), 0), V(0, 0, -2.4), 0.09, 0.01)
+  }
+  bake(body)
+  glow(body, color.slice(1), 0, 0, 0, 2.9)
+  const tangent = V()
+  return (f) => {
+    body.position.lerpVectors(start, end, f)
+    body.position.y += 4 * lift * f * (1 - f)
+    tangent.subVectors(end, start)
+    tangent.y += 4 * lift * (1 - 2 * f)
+    body.quaternion.setFromUnitVectors(V(0, 0, 1), tangent.normalize())
+    body.rotateZ(f * 12)
+  }
+}

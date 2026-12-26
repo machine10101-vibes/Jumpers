@@ -27,6 +27,8 @@ function flash(m, root, shade) {
       const mat = base.clone()
       mat.onBeforeCompile = base.onBeforeCompile
       mat.emissive.set(shade)
+      // Preserve shaded armor panels during fast volleys.
+      mat.emissiveIntensity = 0.53
       palette.set(shade, mat)
     }
     o.material = palette.get(shade)
@@ -40,7 +42,7 @@ function impulse(t, root, source, strength) {
   return { t, x: direction.x, z: direction.z, strength }
 }
 
-export function hurt(r, source, loss) {
+export function hurt(r, source, loss, elite) {
   const direction =
     source ?? r.p.clone().add(V(0, 0, 1).applyAxisAngle(up, r.model.root.rotation.y))
   const h = (r.model.hurt = impulse(
@@ -51,7 +53,13 @@ export function hurt(r, source, loss) {
   ))
   r.hitBearing = source ? Math.atan2(source.x - r.p.x, r.p.z - source.z) : null
   const contact = r.model.root.localToWorld(V(-h.x * 0.34, 1.34, -h.z * 0.29))
-  sparks(r, contact, '!#ff6343', 0.56 * h.strength)
+  sparks(
+    r,
+    contact,
+    elite === 2 ? '!#72ddff' : '!#ff6343',
+    0.83 * h.strength,
+    contact.clone().sub(r.p).setY(0),
+  )
   tintPilot(r)
 }
 export function tintPilot(r, extra = 0) {
@@ -62,11 +70,18 @@ export function impact(r, e, dmg, crit, source) {
   const scale = Math.min(1.45, 0.32 + Math.sqrt(dmg / 104) * 0.68 + (crit ? 0.27 : 0))
   const h = (e.hurt = impulse(r.t, e.m, source, scale * (e.boss ? 0.38 : 1)))
   h.crit = crit
+  const fatal = e.hp <= 0
+  // Simultaneous splash hits share one confirmation. Prioritize the kill.
+  const rank = fatal ? 3 : crit ? 2 : 1
+  if (!r.confirm || r.confirm.t !== r.t || rank > r.confirm.rank) r.confirm = { t: r.t, rank }
+  if (!e.damageTrail || r.t - e.damageTrail.t > 0.28) e.damageTrail = { t: r.t, hp: e.hp + dmg }
+  else e.damageTrail.t = r.t
   tintEnemy(e, 0)
   contactFlash(r, e, (crit ? 1.49 : 1) * scale * (e.boss ? 1.7 : 1))
-  if (crit || dmg >= 90) {
+  if (crit || dmg >= 90 || fatal) {
     const contact = e.m.localToWorld(V(-h.x, 0, -h.z).multiplyScalar(e.boss ? 1.73 : 0.64))
-    sparks(r, contact, crit ? '!#ffcf46' : '!#ff8068', crit ? 1.18 : 0.83)
+    const back = source.clone().sub(e.p).setY(0)
+    sparks(r, contact, crit ? '!#ffcf46' : '!#ff8068', fatal ? 1.55 : crit ? 1.18 : 0.83, back)
   }
 }
 function tintEnemy(e, age) {
@@ -95,7 +110,8 @@ export function animateEnemy(r, e, t, dt, travel) {
   const recoil = pulse(time, 0.064, 0.34)
   const h = e.hurt,
     age = r.t - (h?.t ?? -1)
-  const stress = h ? pulse(age, 0.055, 0.261) * h.strength : 0
+  const stress = h ? pulse(age, 0.042, 0.245) * h.strength : 0
+  const rebound = h ? pulse(age - 0.086, 0.081, 0.29) * h.strength : 0
   const x = stress * (h?.x || 0),
     z = stress * (h?.z || 0)
   if (h) tintEnemy(e, age)
@@ -124,10 +140,11 @@ export function animateEnemy(r, e, t, dt, travel) {
       (slam ? -0.41 : bite ? -0.34 : -0.127) * wind +
       (slam ? 0.64 : bite ? 0.24 : 0.097) * strike -
       0.22 * recoil +
-      0.28 * z +
+      0.28 * z -
+      0.124 * rebound * (h?.z || 0) +
       0.38 * stun,
     tremor + 0.16 * x + (fan ? 0.24 * wind - 0.18 * strike : 0),
-    sway - 0.36 * x + tremor,
+    sway - 0.36 * x + 0.13 * rebound * (h?.x || 0) + tremor,
   )
   const squeeze = 0.097 * stress + 0.093 * wind - 0.048 * strike
   v.scale.set(1 + squeeze * 0.45, 1 - squeeze, 1 + squeeze * 0.45).multiplyScalar(e.boss ? 2.16 : 1)
@@ -146,15 +163,28 @@ export function animateEnemy(r, e, t, dt, travel) {
       leg.rotation.x = (i % 3 === 2 ? -1.09 * wind + 0.33 * strike : 0.18 * wind) + 0.24 * stun
     })
   }
+  v.userData.jaws?.forEach((jaw, j) => {
+    const side = j ? 1 : -1
+    jaw.rotation.y = side * (0.86 * wind - 0.17 * strike + 0.34 * stress)
+    jaw.rotation.x = -0.12 * wind + 0.23 * recoil
+  })
   vanes?.forEach((wing, j) => {
     const side = j ? 1 : -1
+    wing.rotation.x = -0.38 * wind + 0.56 * recoil - 0.19 * rebound
     wing.rotation.y = side * (0.37 * Math.sin(t * 9) + 0.84 * wind - 0.82 * strike)
     wing.rotation.z = side * (0.15 + 0.18 * Math.cos(t * 5) + 0.66 * wind - 0.38 * stress)
   })
   arms?.forEach((arm, j) => {
     const side = j ? 1 : -1
-    const lift = slam ? 2.72 : fan ? 1.31 : mortar ? 0.81 : 1.47
-    const release = slam ? 0.58 : fan ? 1.5 : mortar ? 1.52 : 1.23
+    // Mortar tubes recoil when the shell leaves, before the marked impact.
+    if (mortar) {
+      const launch = c ? pulse(c.elapsed - c.wind, 0.05, 0.39) : 0
+      arm.rotation.x = -0.64 * wind - (j === e.attacks % 2 ? 0.49 : 0.06) * launch + 0.19 * stress
+      arm.rotation.z = side * (0.23 * wind + 0.15 * stress)
+      return
+    }
+    const lift = slam ? 2.72 : fan ? 1.31 : 1.47
+    const release = slam ? 0.58 : fan ? 1.5 : 1.23
     arm.rotation.x =
       -(lift * wind + release * strike) -
       0.42 * recoil +
@@ -164,7 +194,10 @@ export function animateEnemy(r, e, t, dt, travel) {
       side * ((fan ? 1.22 : 0.49) * wind + (fan ? -0.18 : 0.12) * strike + 0.28 * stress)
   })
   if (mantle) {
-    mantle.rotation.z = r.stage >= 4 ? t * 0.34 : Math.sin(t * 3.4) * 0.086
+    mantle.rotation.z =
+      (r.stage >= 4 ? t * 0.34 : Math.sin(t * 3.4) * 0.086) +
+      (fan ? 0.54 : 0.21) * wind -
+      0.17 * recoil
     mantle.position.y = 0.64 + 0.121 * Math.cos(t * 3) + wind * 0.134
     mantle.scale.setScalar(1 + wind * 0.105 - recoil * 0.076)
   }

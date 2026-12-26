@@ -17,7 +17,8 @@ import { kits, gear, items, scale, route, payment, scrap, proc } from './rules.j
 import { beast, lords } from './foes.js'
 import { icon } from './icons.js'
 import { windup, animatePilot } from './combat.js'
-import { charge, sparks, arc, warning, energyColumn, fracture } from './effects.js'
+import { tracer, mortarShell } from './flight.js'
+import { shock, charge, sparks, arc, warning, energyColumn, fracture } from './effects.js'
 import { draw, clock } from './hud.js'
 const rand = Math.random,
   ri = (n) => Math.floor(n * rand()),
@@ -25,6 +26,7 @@ const rand = Math.random,
 const clamp = (x) => Math.min(LIMIT, Math.max(-LIMIT, x))
 const types = ['Chest', 'Drone', 'Market', 'Shrine', 'Scrapper', 'Printer', 'Cauldron']
 const costs = [1, 1.6, 1.26, 1.1, 0, 0, 0]
+const fanSpacing = 0.174
 const hotkeys = ['M1', 'M2', 'ShiftLeft', 'KeyR', 'KeyQ']
 export class Run {
   constructor(config, ui) {
@@ -106,6 +108,7 @@ export class Run {
     this.guard = hoop(this.model.root, plasma[this.id], 0, 1.22, 0.59, 1.18, 0.036)
     this.guard.visible = false
     this.numbers = []
+    this.confirm = null
     this.objects = []
     this.shots = []
     this.dash = 0
@@ -461,14 +464,7 @@ export class Run {
   beam(a, b, color = '!#ffd08b', r = 0.038, life = 0.11) {
     if (a.distanceToSquared(b) < 0.0001) return
     if (r >= 0.15) return energyColumn(this, a, b, color, r, life)
-    let o = rod(this.scene, color, a, b, r)
-    this.fx.push({ o, life })
-    if (r < 0.15) {
-      let flash = glow(this.scene, color.replace('!', ''), ...a.toArray(), 1.65)
-      this.fx.push({ o: flash, life: 0.083 })
-      const flare = glow(this.scene, color.replace('!', ''), ...b.toArray(), 2.34)
-      this.fx.push({ o: flare, life: 0.131 })
-    }
+    tracer(this, a, b, color, r, life)
   }
   puff(p, c) {
     const flare = glow(this.scene, c.slice(1), ...p.toArray(), 4)
@@ -490,8 +486,10 @@ export class Run {
     let dmg = Math.round(base * this.amp * (crit ? 2 : 1))
     e.hp -= dmg
     impact(this, e, dmg, crit, source)
+    e.hitCount = (e.hitCount || 0) + 1
     this.numbers.push({
-      p: e.p.clone().add(V(rand() - 0.5, e.boss ? 2 : 0.73, 0)),
+      p: e.p.clone().add(V(0, e.boss ? 2 : 0.73, 0)),
+      lane: (e.hitCount % 2 ? 1 : -1) * (e.hitCount % 4 < 2 ? 1 : 1.65),
       dmg,
       crit,
       life: 0.72,
@@ -519,7 +517,7 @@ export class Run {
       let target = e.hp > 0 ? e : others[0]
       if (target) {
         let origin = e.p.clone().add(V(2, 6, 1))
-        this.beam(origin, target.p, '!#ff6228', 0.114, 0.19)
+        tracer(this, origin, target.p, '!#ff6228', 0.114, 0.19, V(1.53, 0.68, -0.74))
         this.puff(target.p, '!#ff9f46')
         this.hit(target, 53 * coeff, 0.72, seen, origin)
       }
@@ -527,7 +525,7 @@ export class Run {
     if (proc(this.inv, 1, coeff, seen)) {
       let a = e.p
       for (let t of others.slice(0, 3)) {
-        this.beam(a, t.p, '!#83ffff', 0.064, 0.22)
+        tracer(this, a, t.p, '!#83ffff', 0.064, 0.22, V(0, 0.5, 0), 0.21)
         this.hit(t, 34 * coeff, 0.48, seen, a)
         a = t.p
       }
@@ -537,10 +535,18 @@ export class Run {
     return 45 + this.level * 11
   }
   harm(amount, elite = 0, source = null) {
-    if (this.immune > 0 || this.done) return
+    if (this.done) return
+    if (this.immune > 0) {
+      if (this.guard.visible && this.t > (this.guard.userData.lastBlock ?? -1) + 0.08) {
+        this.guard.userData.lastBlock = this.t
+        const contact = this.model.guns[1].localToWorld(V(0, 0.13, 0.28))
+        sparks(this, contact, plasma[7], 0.97, contact.clone().sub(this.p).setY(0))
+      }
+      return
+    }
     const loss = (amount * this.stats.power) / (1 + 0.2 * this.inv[8])
     this.hp -= loss
-    hurt(this, source, loss)
+    hurt(this, source, loss, elite)
     this.flash = 0.31
     this.lastHit = this.t
     this.immune = 0.36
@@ -576,8 +582,8 @@ export class Run {
     this.dir = d
   }
   blast(center, radius, base, stun = 0) {
-    let ring = hoop(this.scene, '!#ffb262', ...center.toArray(), radius, 0.016, Math.PI / 2)
-    this.fx.push({ o: ring, life: 0.21 })
+    const mine = this.cast?.i === 4
+    shock(this, center, radius, mine ? '!#ff9945' : plasma[this.id], this.id === 8 && !mine)
     for (let e of this.live)
       if (dist(center, e.p) <= radius) {
         this.hit(e, base, 0.55, new Set(), center)
@@ -652,11 +658,14 @@ export class Run {
     const tail = v.clone().normalize().multiplyScalar(-6.55)
     rod(o, e.elite === 2 ? '!#50bfff' : '!#ff5619', V(), tail, 0.65, 0.015)
     rod(o, '!#fffbc1', V(), tail.clone().multiplyScalar(1.33), 0.26, 0.01)
-    this.shots.push({ o, v, life: 4, elite: e.elite, dmg: e.boss ? 21 : 11 })
+    const corona = hoop(o, e.elite === 2 ? '!#bffaff' : '!#ff913e', 0, 0, 0, 1.42, 0.056)
+    corona.quaternion.setFromUnitVectors(V(0, 0, 1), v.clone().normalize())
+    this.shots.push({ o, corona, v, life: 4, elite: e.elite, dmg: e.boss ? 21 : 11 })
   }
   cancelCue(e) {
     if (!e.cue) return
     dispose(e.cue.ray)
+    for (const { line } of e.cue.rays || []) dispose(line)
     for (const m of e.cue.zones) dispose(m.o)
     e.flare.visible = false
     e.cue = null
@@ -688,17 +697,42 @@ export class Run {
       if (this.stage >= 1) for (let s of [-1, 1]) zone(c.target.clone().add(V(s * 5, 0, 2)), 3, 21)
       if (this.stage === 5 && e.hp < e.max * 0.47) zone(e.p.clone(), 8, 40)
     }
+    if (c.kind === 'mortar') {
+      c.shell = mortarShell(this, e, c.zones[0])
+      e.flare.visible = false
+    }
+    if (c.kind === 'fan') {
+      c.rays = []
+      const max = 2 + Math.ceil(this.stage * 0.6)
+      for (let j = -max; j <= max; j++) {
+        if (!j) continue
+        const line = rod(this.scene, '!#ff7085', V(), V(0, 1, 0), 0.012)
+        c.rays.push({ line, index: j })
+      }
+    }
     if (e.boss) this.tone(290, c.lock, 0.043, 'sine', 920)
+  }
+  fanCount(e) {
+    return 1 + Math.ceil(this.stage * 0.6) + (e.hp < e.max * 0.47 ? 1 : 0)
   }
   releaseCue(e, c) {
     e.attacks++
     e.lastKind = c.kind
     e.aimPitch = c.pitch
     e.recoil = 0.34
+    if (c.kind === 'bolt' || c.kind === 'fan') {
+      sparks(
+        this,
+        e.flare.getWorldPosition(V()),
+        e.elite === 2 ? '!#60ecff' : '!#ff6432',
+        e.boss ? 1.67 : 0.67,
+        e.face,
+      )
+    }
     if (c.kind === 'bolt') this.projectile(e, c.target)
     if (c.kind === 'fan') {
-      const count = 1 + Math.ceil(this.stage * 0.6) + (e.hp < e.max * 0.47 ? 1 : 0)
-      for (let j = -count; j <= count; j++) this.projectile(e, c.target, j * 0.174)
+      const count = this.fanCount(e)
+      for (let j = -count; j <= count; j++) this.projectile(e, c.target, j * fanSpacing)
     }
     for (const z of c.zones) {
       const { dir, center, rad, dmg, length } = z
@@ -727,7 +761,15 @@ export class Run {
           this.beam(p, p.clone().add(V(0, 7, 0)), color, 0.36, 0.24)
           fracture(this, p, rad, color)
         }
-        arc(this, p, color, rad, 0, 0.039, tau)
+        if (c.kind === 'bite') {
+          const jaw = p
+            .clone()
+            .addScaledVector(e.face, 1.51)
+            .add(V(0, 0.67, 0))
+          for (let s of [-1, 1])
+            arc(this, jaw, color, 1.8, -e.m.rotation.y + Math.PI, s * 0.67, 2.47, 0.19)
+        }
+        shock(this, p, rad, color)
         sparks(this, p, color, 1.73)
       }
     }
@@ -749,14 +791,29 @@ export class Run {
     }
     const f = Math.max(0, (c.elapsed - c.wind) / c.lock)
     for (let m of c.zones) m.progress.value = f
-    const a = e.flare.getWorldPosition(V()),
+    c.shell?.(Math.min(f, 1))
+    for (const { line, index } of c.rays || []) {
+      line.visible = Math.abs(index) <= this.fanCount(e)
+      if (!line.visible) continue
+      const path = c.target
+        .clone()
+        .sub(e.p)
+        .applyAxisAngle(V(0, 1, 0), index * fanSpacing)
+      line.position.copy(e.p).addScaledVector(path, 0.5)
+      line.scale.set(0.009 + f * 0.012, path.length(), 0.009 + f * 0.012)
+      line.quaternion.setFromUnitVectors(V(0, 1, 0), path.normalize())
+    }
+    const a = c.locked && c.kind === 'fan' ? e.p : e.flare.getWorldPosition(V()),
       line = c.target.clone().sub(a)
     c.ray.visible = !c.zones.length
     c.ray.position.copy(a).lerp(c.target, 0.5)
     c.ray.scale.set(c.locked ? 0.024 : 0.012, line.length(), c.locked ? 0.024 : 0.012)
     c.ray.quaternion.setFromUnitVectors(V(0, 1, 0), line.normalize())
     e.flare.rotation.z = this.t * 7
-    e.flare.scale.setScalar(0.41 + (c.elapsed / (c.wind + c.lock)) * (e.boss ? 2.72 : 1.21))
+    const heat = c.elapsed / (c.wind + c.lock)
+    e.flare.scale.setScalar(
+      (0.39 + heat * (e.boss ? 1.74 : 1.21)) * (1 + 0.1 * f * Math.sin(f * 28)),
+    )
     if (f >= 1) this.releaseCue(e, c)
   }
   enemyStep(e, dt) {
@@ -814,6 +871,7 @@ export class Run {
   threats(dt) {
     for (let b of this.shots) {
       b.life -= dt
+      b.corona.scale.setScalar(1.36 + 0.25 * Math.sin(b.life * 22))
       b.o.position.addScaledVector(b.v, dt)
       let p = b.o.position
       if (dist(this.p, p) < 0.88 && Math.abs(this.p.y + 1.21 - p.y) < 1.21) {
@@ -842,6 +900,10 @@ export class Run {
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
     this.guard.visible = this.id === 7 && this.dash > 0
+    if (this.guard.visible) {
+      const age = this.t - (this.guard.userData.lastBlock ?? -1)
+      this.guard.scale.setScalar(1.18 + 0.27 * Math.max(0, 1 - age / 0.21))
+    }
     if (!this.flight && !this.air && k('Space')) {
       const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
       if (pad) launch(this, pad)
@@ -884,6 +946,10 @@ export class Run {
         for (let e of this.live)
           if (dist(this.p, e.p) < 3 && this.t - (e.rammed ?? -2) > 0.6) {
             e.rammed = this.t
+            const contact = this.p.clone().lerp(e.p, 0.58)
+            contact.y = this.p.y + 1.22
+            sparks(this, contact, plasma[3], 1.15, travel)
+            arc(this, contact, plasma[3], 1.85, this.yaw, 0.11, 2.6, 0.16)
             this.hit(e, 125)
           }
     } else this.p.addScaledVector(move, speed * dt)

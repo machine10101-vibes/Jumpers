@@ -3,7 +3,17 @@ import { V, tau, mesh, group, bake, rod, orb, put } from './models.js'
 import { glow } from './world.js'
 
 // A tapered strip with a white cutting edge and a translucent, fading wake.
-export function arc(r, center, color, range, yaw, tilt = 0, span = 3.44, life = 0.267) {
+export function arc(
+  r,
+  center,
+  color,
+  range,
+  yaw,
+  tilt = 0,
+  span = 3.44,
+  life = 0.267,
+  travel = null,
+) {
   const geo = new T.PlaneGeometry(1, 1, 44, 1),
     pos = geo.attributes.position
   for (let j = 0; j < pos.count; j++) {
@@ -25,8 +35,9 @@ export function arc(r, center, color, range, yaw, tilt = 0, span = 3.44, life = 
    void main(){
      float edge=smoothstep(.86,.96,v.y);
      float blade=1.-smoothstep(.014,.076,abs(v.y-.61-.073*sin(17.*v.x-age*6.)));
-     float wake=pow(.5+.5*sin(36.*v.y+7.*v.x),4.);
-     float alpha=pow(v.y,2.31)+.38*blade+.21*wake*v.y;
+     float wake=pow(.5+.5*sin(36.*v.y+7.*v.x-age*8.),4.);
+     float crest=1.-smoothstep(.0,.18,abs(v.x-age*1.8));
+     float alpha=pow(v.y,2.31)+.38*blade+.25*wake*v.y+.39*crest*v.y;
      gl_FragColor=vec4(mix(tint,vec3(1.),edge),alpha*(1.-age));
      #include <colorspace_fragment>
    }`,
@@ -39,55 +50,144 @@ export function arc(r, center, color, range, yaw, tilt = 0, span = 3.44, life = 
     life,
     update(f) {
       mat.uniforms.age.value = f
-      o.rotation.set(0, -yaw - 0.22 + f * 0.52, tilt)
-      o.scale.setScalar(0.59 + 0.54 * Math.sqrt(f))
+      if (travel) o.position.copy(center).addScaledVector(travel, f * 26)
+      o.rotation.set(0, -yaw + Math.sign(tilt) * (0.15 - f * 0.42), tilt)
+      o.scale.setScalar(0.76 + 0.26 * (1 - (1 - f) ** 4))
     },
   })
 }
 
-// One batched burst of velocity-aligned splinters per impact.
-export function sparks(r, p, col, size = 1) {
+// Each shard follows its own ballistic path. Share one set of triangles
+// across bursts, including volleys that hit multiple enemies at once.
+function splinters() {
+  const shape = [],
+    velocity = []
+  for (let j = 0; j < 38; j++) {
+    const y = (j + 0.5) / 19 - 1
+    const a = j * 2.399963
+    const radius = Math.sqrt(1 - y * y)
+    const speed = 0.7 + (1.4 * ((17 * j) % 37)) / 37
+    const v = V(radius * Math.cos(a), y + 0.34, radius * Math.sin(a)).multiplyScalar(speed)
+    for (const [x, w] of [
+      [0, 0],
+      [1, -1],
+      [1, 1],
+    ]) {
+      shape.push(x, w, j)
+      velocity.push(...v.toArray())
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(shape, 3))
+  geo.setAttribute('velocity', new T.Float32BufferAttribute(velocity, 3))
+  return geo
+}
+const shards = splinters()
+export function sparks(r, p, col, size = 1, direction = V()) {
   if (size > 0.7 && r.burstLight) {
     r.burstLight.position.copy(p)
     r.burstLight.position.y += 0.48
     r.burstLight.color.set(col.slice(1))
     r.burstLight.intensity = Math.min(57, size * 26)
   }
-  const o = group(r.scene, ...p.toArray())
-  for (let j = 0; j < 34; j++) {
-    const v = V(Math.random() - 0.5, Math.random() - 0.29, Math.random() - 0.5).normalize()
-    rod(
-      o,
-      j % 4 === 0 ? '!#fffde5' : col,
-      v.clone().multiplyScalar(0.34 + Math.random() * 0.63),
-      v.multiplyScalar(0.96 + Math.random() * 0.88),
-      0.009 + Math.random() * 0.021,
-      0.04,
-      4,
-    )
-  }
-  bake(o)
-  const m = o.children[0].material.clone()
-  m.transparent = true
-  m.blending = T.AdditiveBlending
-  m.depthWrite = false
-  m.userData.temp = true
-  o.children[0].material = m
+  const age = { value: 0 }
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      age,
+      tint: { value: new T.Color(col.slice(1)) },
+      bias: { value: direction.clone().normalize().multiplyScalar(1.16) },
+      seed: { value: r.t * 29 },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      attribute vec3 velocity;
+      uniform vec3 bias;
+      uniform float age,seed;
+      varying float heat;
+      void main(){
+        float f=min(1.,age*(1.+.38*fract(.32*position.z)));
+        float s=sin(seed),c=cos(seed);
+        vec3 dir=velocity;
+        dir.xz=mat2(c,s,-s,c)*dir.xz;
+        dir+=bias;
+        float t=max(0.,f-.108*(1.-position.x)*(1.-f));
+        vec3 p=dir*(.08+2.36*t-1.1*t*t);
+        p.y-=1.31*t*t;
+        vec4 view=modelViewMatrix*vec4(p,1.);
+        vec2 delta=(mat3(modelViewMatrix)*(dir*(2.36-2.2*t)-vec3(0.,2.62*t,0.))).xy;
+        vec2 side=vec2(-delta.y,delta.x)/max(.001,length(delta));
+        view.xy+=side*position.y*(1.-f)*(.014+.029*fract(.41*position.z))*length(modelMatrix[0].xyz);
+        heat=position.x*(1.-f);
+        gl_Position=projectionMatrix*view;
+      }`,
+    fragmentShader: `
+      varying float heat;uniform vec3 tint;
+      void main(){
+        gl_FragColor=vec4(mix(tint,vec3(1.),heat*heat),min(1.,heat*3.));
+        #include <colorspace_fragment>
+      }`,
+  })
+  mat.userData.temp = true
+  const o = mesh(r.scene, shards, mat, ...p.toArray())
+  o.scale.setScalar(size)
+  o.frustumCulled = false
   r.fx.push({
     o,
-    life: 0.32,
+    life: 0.39,
     update(f) {
-      o.scale.setScalar(size * (0.09 + 1.13 * Math.sqrt(f)))
-      o.position.y = p.y - 0.64 * f * f
-      m.opacity = 1 - f * f
+      age.value = f + 0.055
     },
   })
-  const core = glow(r.scene, col.slice(1), ...p.toArray(), 4 * size)
+  const core = glow(r.scene, col.slice(1), ...p.toArray(), 3.2 * size)
   r.fx.push({
     o: core,
-    life: 0.24,
+    life: 0.19,
     update(f) {
-      core.material.opacity = 1 - f
+      core.material.opacity = 0.83 * (1 - f) ** 2
+    },
+  })
+}
+
+// Concentric fronts track terrain, with inward spirals for gravity attacks.
+export function shock(r, center, radius, col, inward = false) {
+  const geo = groundPatch(r, center, radius)
+  const age = { value: 0 }
+  const mat = new T.ShaderMaterial({
+    uniforms: { age, inward: { value: inward }, tint: { value: new T.Color(col.slice(1)) } },
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    vertexShader: `varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `
+    varying vec2 v; uniform float age; uniform bool inward; uniform vec3 tint;
+    void main(){
+      float r=length(v);
+      if(r>1.)discard;
+      float a=atan(v.y,v.x);
+      float f=inward?1.-age*age:.06+.94*(1.-pow(1.-age,3.));
+      float d=inward?r-f:f-r;
+      float lip=1.-smoothstep(.002,.028,abs(d));
+      float jet=pow(.5+.5*cos(32.*a+sin(13.*a)+r*7.),4.);
+      float spiral=pow(.5+.5*cos(5.*a+r*13.+age*8.),6.);
+      float mist=(1.-smoothstep(0.,.28,d))*smoothstep(-.015,.01,d);
+      float trail=mist*(.19+.65*(inward?spiral:jet));
+      float echo=1.-smoothstep(0.,.013,abs(d-.088));
+      float alpha=(lip+trail+.42*echo)*(1.-age*age);
+      gl_FragColor=vec4(mix(tint,vec3(1.),lip*.65),alpha);
+      #include <colorspace_fragment>
+    }`,
+  })
+  mat.userData.temp = true
+  const o = mesh(r.scene, geo, mat)
+  r.fx.push({
+    o,
+    life: inward ? 0.46 : 0.34,
+    update(f) {
+      age.value = f
     },
   })
 }
@@ -179,8 +279,10 @@ export function energyColumn(r, a, b, color, radius, life) {
     fragmentShader: `varying vec2 v; varying float depth; uniform vec3 tint; uniform float age,power;
     void main(){
       float stripe=pow(max(0.,sin(v.x*62.83185+v.y*3.-age*11.)),5.);
-      float alpha=(.54+stripe*.42)*power*(1.-age*age)*smoothstep(2.,6.9,depth);
-      gl_FragColor=vec4(mix(tint,vec3(1.),stripe*.68),alpha);
+      float front=1.-smoothstep(.0,.17,abs(v.y-age*1.54));
+      float band=pow(.5+.5*cos(18.84956*v.x-31.41593*v.y+age*18.),6.);
+      float alpha=(.32+stripe*.4+.24*band+.45*front)*power*(1.-age*age)*smoothstep(2.,6.9,depth);
+      gl_FragColor=vec4(mix(tint,vec3(1.),stripe*.56+front*.34),alpha);
       #include <colorspace_fragment>
     }`,
   })

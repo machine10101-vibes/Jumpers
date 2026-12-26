@@ -85,7 +85,7 @@ function action(m, r, t) {
   const beat = Math.max(0, Math.min(a.beats - 1, Math.floor(hit / a.interval)))
   const since = hit - beat * a.interval
   const kick = pulse(since, 0.028, Math.min(0.166, a.interval)) * fade
-  const side = (a.hand ? 1 : -1) * (m.id === 4 && a.combo === 1 ? -1 : 1)
+  const side = (a.hand ? 1 : -1) * ((m.id === 4 || m.id === 7) && a.combo === 1 ? -1 : 1)
   const sweep = a.melee ? side * (prep * (1 - strike) - 0.87 * follow) * fade : 0
   return { ...a, hit, last, beat, since, kick, load, strike, follow, sweep, weight: prep * fade }
 }
@@ -124,9 +124,23 @@ export function pose(m, t, r = null, pitch = 0) {
   const spin = id === 4 && a?.i === 3
   const turns = spin ? sat(a.hit / (a.interval * 3)) : 0
   const leap = sin(turns * PI)
-  const hammer = id === 7 && a && a.hand === 0
+  const hammer = id === 7 && a && a.hand === 0 && a.i !== 4
+  const shield = id === 7 && a?.i === 1
+  const piston = id === 3 && a?.i === 1
+  const cannon = id === 5 || (id === 3 && r?.swap)
+  const braceShot = cannon || (id === 2 && a?.i === 3)
+  // Start the transfer at the hips and let the head and weapon lag behind.
+  const lead = a ? (a.hand ? 1 : -1) : 0
+  const shove = (braceShot ? 0.14 : 0.036) * kick
+  const wrench = (a?.melee ? 0.12 * sweep : 0.057 * lead * load) - 0.055 * lead * kick
   const lunge = a && (a.melee || id === 4 || id === 6 || hammer) ? a.strike * w : 0
-  const slam = hammer ? lunge : spin ? ease((a.last + 0.105) / 0.105) * w : 0
+  const slam = hammer
+    ? lunge * (a.i === 3 ? 1 - 0.54 * ease(a.hit / 0.23) : a.combo === 1 ? 0.42 : 1)
+    : piston || shield
+      ? a.strike * w * 0.59
+      : spin
+        ? ease((a.last + 0.105) / 0.105) * w
+        : 0
   const twist =
     a?.melee && !spin
       ? sweep * 0.77
@@ -144,12 +158,13 @@ export function pose(m, t, r = null, pitch = 0) {
     0.09 * guard -
     0.115 * load -
     0.158 * slam -
-    0.085 * flinch +
+    0.085 * flinch -
+    (braceShot ? 0.066 : 0.019) * kick +
     0.23 * leap
   rig.position.set(
-    0.054 * step + 0.055 * g.x + 0.126 * hx,
+    0.054 * step + 0.055 * g.x + 0.126 * hx + wrench,
     height,
-    0.13 * lunge - 0.081 * load + 0.093 * hz,
+    0.13 * lunge - 0.081 * load + 0.093 * hz - shove,
   )
   rig.rotation.set(
     2 * PI * vault,
@@ -168,14 +183,15 @@ export function pose(m, t, r = null, pitch = 0) {
       0.16 * lunge +
       0.41 * slam -
       0.23 * load -
-      0.13 * kick +
+      (braceShot ? 0.25 : 0.092) * kick +
       0.35 * hz +
       0.17 * guard,
     0.16 * cos(cycle) * walk * (1 - aim) +
       0.35 * g.x * (1 - aim) +
       tracking +
       twist +
-      0.18 * hx -
+      0.18 * hx +
+      (a?.melee ? 0 : lead * 0.103 * kick) -
       0.25 * guard +
       (id === 1 ? -0.46 * w : id === 4 && !spin ? -0.23 * load : 0),
     bank -
@@ -205,9 +221,14 @@ export function pose(m, t, r = null, pitch = 0) {
     leg(
       m,
       i,
-      s * (0.12 + 0.08 * guard + 0.07 * load) + reach * g.x * 0.84,
+      s * (0.12 + 0.08 * guard + 0.07 * load) + reach * g.x * 0.84 - wrench * (1 - airborne),
       Math.max(0.16, drop),
-      reach * g.z + 0.051 * s + 0.29 * push + airborne * (lead ? 0.31 : -0.37) - 0.24 * drive,
+      reach * g.z +
+        0.051 * s +
+        0.29 * push +
+        shove * (1 - airborne) +
+        airborne * (lead ? 0.31 : -0.37) -
+        0.24 * drive,
       -lift * 0.91 - airborne * (lead ? 0.27 : 1.07),
     )
     arms(m, i, {
@@ -295,7 +316,9 @@ function arms(m, i, state) {
   const both = id === 0 || id === 8 || (id === 6 && !a?.melee)
   const raised = Math.max(active || both ? w : 0, both || i === r?.fireHand ? hold : 0)
   const pulseHand = (id === 8 && a?.i === 0) || (id === 0 && a?.i === 3) ? a.beat % 2 === i : active
-  const recoil = pulseHand ? kick : 0
+  const recoil = pulseHand
+    ? kick * (id === 2 && a?.i === 3 ? 1.62 : id === 3 && !r?.swap ? 0.52 : 1)
+    : 0
   if (raised) {
     const aimPitch = Math.max(-1, Math.min(1, pitch)) - m.body.rotation.x
     x = mix(x, -1.28 + 0.78 * aimPitch, raised) - 0.18 * recoil
@@ -304,6 +327,19 @@ function arms(m, i, state) {
     gx = mix(gx, 1.57, raised) + 0.24 * recoil
     gy = mix(gy, -0.066 * s, raised)
     gz *= 1 - raised
+  }
+  if (id === 0 && a?.i === 3) {
+    x -= 0.45 * w
+    y += s * 0.34 * w
+    gx -= 0.41 * w
+    z += s * 0.14 * w
+  }
+  if (id === 2 && a?.i === 3 && !i) {
+    // Brace the pistol under the barrel with the free hand.
+    x = mix(x, -0.92, w)
+    bend = mix(bend, -0.83, w)
+    y += 0.89 * w
+    z += 0.24 * w
   }
   if (id === 3) {
     const change = pulse(t - (m.switchAt ?? -1), 0.145, 0.41) * (1 - raised)
@@ -316,13 +352,21 @@ function arms(m, i, state) {
       x += 0.92 * load
       bend -= 0.86 * load
       gx -= 0.06 * load
+      x += (i === selected ? 0.31 : 0.7) * a.strike * w
+      z += s * 0.42 * load
     }
   }
   if (id === 8) {
     gz = t * s * 1.5
+    if (a?.i === 1 || a?.i === 0) {
+      const gather = a.i === 1 ? 0.8 : 0.39
+      y += s * (gather * load - 0.26 * w * a.strike)
+      z += s * gather * load
+      x -= (pulseHand ? 0.36 : 0.12) * load
+    }
     if (a?.i === 3) {
       z += s * (0.94 - 0.54 * cos(a.hit * 6)) * w
-      x -= 0.67 * w
+      x -= (0.67 + 0.29 * kick - 0.85 * ease((a.last + 0.14) / 0.14)) * w
       gz += s * 5.7 * w
     }
   }
@@ -337,8 +381,12 @@ function arms(m, i, state) {
           (a.beat < a.beats - 1 ? ease((a.since - 0.055) / (a.interval - 0.055)) : 0)
       : 0
     if (i) {
+      if (a?.i === 3) x -= 0.82 * w
       y = 0.34 * Math.max(w, hold)
       gy += 0.1 * w
+      const arrow = gun.userData.arrow
+      arrow.visible = draw > 0.055
+      arrow.position.z = -0.242 - 0.504 * draw
       for (const segment of gun.userData.strings) segment.scale.z = 1 + 2.93 * draw
     } else {
       const ready = Math.max(hold, w)
@@ -361,6 +409,11 @@ function arms(m, i, state) {
     bend = mix(bend, -0.83, block)
     gx = mix(gx, 1.5, block)
     gy = 0.25 * guard
+    if (a?.i === 1) {
+      x += 0.61 * load - 0.47 * a.strike * w
+      bend += 0.58 * a.strike * w
+      y -= 0.31 * w
+    }
   }
   if (a) {
     const blade = a.melee && id !== 7 && !spin
@@ -392,11 +445,25 @@ function arms(m, i, state) {
       }
     }
     if (id === 7 && !i && active) {
-      x -= 1.45 * load - 0.52 * slam
+      const backhand = a.i === 0 && a.combo === 1
+      x -= (backhand ? 0.53 : 1.45) * load - 0.52 * slam
+      if (backhand) {
+        y += 0.91 * a.sweep
+        gy += 0.68 * a.sweep
+        gx -= 0.41 * a.follow * w
+      }
       bend -= 0.5 * load
       y -= 0.26 * load
       gx += 0.33 * load
       gz += 0.59 * a.sweep
+    }
+    if (id === 6 && !a.melee && a.i !== 3) {
+      // Cross blades during the draw, throw them apart through the release.
+      const open = 0.82 * a.follow * w - 0.91 * load
+      y += s * open
+      gy += s * 0.49 * open
+      gz += s * w * 0.81
+      x += s * 0.22 * w
     }
     if (id === 6 && a.i === 3) {
       const scissor = sin((PI * a.hit) / a.interval) * w
@@ -405,6 +472,13 @@ function arms(m, i, state) {
       gy += 0.68 * scissor
       gx += s * 0.5 * scissor
     }
+  }
+  if (a?.i === 4) {
+    // Open both arms on the radial mine pulse.
+    x = mix(x, -0.91, w)
+    bend = mix(bend, -0.69, w)
+    y = s * (1.16 * a.strike * w - 0.47 * load)
+    z += s * 0.52 * w
   }
   arm.rotation.set(x + 0.23 * flinch, y, z + s * 0.16 * flinch, 'YXZ')
   elbow.rotation.x = bend - 0.27 * flinch

@@ -203,6 +203,12 @@ export function draw(r) {
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
     c.fillRect(x - width / 2 - 2, y - 2, width + 4, 6 * s)
+    if (e.damageTrail) {
+      const fade = Math.max(0, 1 - (t - e.damageTrail.t) / 0.41)
+      const delayed = e.hp + (e.damageTrail.hp - e.hp) * fade
+      c.fillStyle = '#fff3c1'
+      c.fillRect(x - width / 2, y, (width * delayed) / e.max, 3 * s)
+    }
     c.fillStyle = e.elite === 2 ? '#7fffff' : e.elite ? '#ff7d39' : '#ff5360'
     c.fillRect(x - width / 2, y, (width * e.hp) / e.max, 3 * s)
     if (e.cue) {
@@ -217,7 +223,15 @@ export function draw(r) {
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
-      text(...q, n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
+      const f = 1 - n.life / 0.72
+      const spread = (27 + 34 * Math.sqrt(f)) * n.lane
+      text(
+        q[0] + s * spread,
+        q[1] - 29 * s * Math.sin(f * 2.6),
+        n.dmg,
+        n.crit ? '#ffdd55' : 'white',
+        (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2),
+      )
       c.globalAlpha = 1
     }
   }
@@ -250,6 +264,24 @@ export function draw(r) {
     c.lineTo(x + Math.cos(a) * 16 * s, y + Math.sin(a) * 16 * s)
   }
   c.stroke()
+  if (r.confirm && t - r.confirm.t < 0.19 && !r.done) {
+    const f = (t - r.confirm.t) / 0.19
+    const { rank } = r.confirm
+    c.save()
+    c.globalAlpha = 1 - f * f
+    c.strokeStyle = rank === 3 ? '#ff6652' : rank === 2 ? '#ffdd55' : '#ffffff'
+    c.lineWidth = (rank === 1 ? 1.9 : 3) * s
+    const inner = (9 + 6 * f) * s
+    const outer = inner + (rank === 1 ? 4 : 8) * s
+    c.beginPath()
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        c.moveTo(x + a * inner, y + b * inner)
+        c.lineTo(x + a * outer, y + b * outer)
+      }
+    c.stroke()
+    c.restore()
+  }
   if (r.cast && !r.cast.released) {
     const f = r.cast.elapsed / r.cast.wind
     c.strokeStyle = '#57ffff'
