@@ -189,7 +189,7 @@ export function draw(r) {
   }
   for (let e of r.enemies) {
     let q = project(e.p, e.boss ? 5.3 : 1.22)
-    if (!q || e.boss) continue
+    if (!q || e.boss || !e.m.visible) continue
     let [x, y] = q,
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
@@ -212,7 +212,7 @@ export function draw(r) {
     }
   }
   for (let e of r.enemies) {
-    if (project(e.p) || e.p.distanceTo(p) > 21) continue
+    if ((e.m.visible && project(e.p)) || e.p.distanceTo(p) > 21) continue
     let a = Math.atan2(e.p.x - p.x, p.z - e.p.z) - r.yaw
     c.save()
     c.translate(w * 0.5 + Math.sin(a) * w * 0.385, h * 0.5 - Math.cos(a) * h * 0.302)
@@ -241,8 +241,12 @@ export function draw(r) {
   }
   if (!moon && boss && !r.charged) {
     const q = project(gate, 0.79) || [w * 0.5, h * 0.81]
-    const u = Math.max(0.12 * w, Math.min(0.88 * w, q[0])),
-      v = Math.min(h * 0.8, Math.max(h * 0.31, q[1]))
+    const u = Math.max(0.12 * w, Math.min(0.88 * w, q[0]))
+    // Keep the charge counter clear of the sight and the pilot.
+    const v =
+      Math.abs(u - w * 0.5) < w * 0.072 && q[1] > h * 0.44
+        ? h * 0.883
+        : Math.min(h * 0.8, Math.max(h * 0.31, q[1]))
     text(u, v - 12 * s, Math.floor(r.charge) + '%', '#fff1dc', 15)
     c.strokeStyle = '#ff525a'
     c.lineWidth = 3 * s

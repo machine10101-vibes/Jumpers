@@ -15,7 +15,7 @@ export function group(p, ...a) {
 const cube = new T.BoxGeometry(),
   round = new RoundedBoxGeometry(1, 1, 1, 1, 0.15),
   ico = new T.IcosahedronGeometry(1, 0),
-  ball = new T.IcosahedronGeometry(1, 1)
+  ball = new T.IcosahedronGeometry(1, 2)
 const mats = new Map(),
   geos = new Map()
 function cached(id, fn) {
@@ -29,7 +29,7 @@ export function mat(color) {
       color,
       color.startsWith('!')
         ? new T.MeshBasicMaterial({ color: color.slice(1) })
-        : new T.MeshPhongMaterial({ color, flatShading: true, shininess: 24, specular: 0x242433 }),
+        : new T.MeshPhongMaterial({ color, shininess: 36, specular: 0x242433 }),
     )
   return mats.get(color)
 }
@@ -107,8 +107,7 @@ export function bake(p) {
 }
 const phong = new T.MeshPhongMaterial({
     vertexColors: true,
-    flatShading: true,
-    shininess: 18,
+    shininess: 38,
     specular: 0x181824,
   }),
   basic = new T.MeshBasicMaterial({ vertexColors: true })
@@ -117,13 +116,18 @@ phong.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <opaque_fragment>',
     `
- float facing=max(0.,dot(normal,normalize(vViewPosition)));
- float edge=1.-smoothstep(.04,.36,facing);
- float gloss=dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(-.45,.78,.35)));
- outgoingLight+=vec3(.14,.18,.27)*smoothstep(.81,.95,gloss)+vec3(.37,.48,.6)*smoothstep(.972,.993,gloss);
- float key=dot(normal,normalize(vec3(.55,.8,.3)));
- float inkBand=smoothstep(-.14,-.08,key)*.27+smoothstep(.5,.54,key)*.26;
- outgoingLight=outgoingLight*(.57+inkBand)+edge*(.034+diffuseColor.rgb*.44)*vec3(.72,.87,1.);
+ vec3 viewDir=normalize(vViewPosition);
+ float facing=max(0.,dot(normal,viewDir));
+ vec3 refl=reflect(-viewDir,normal);
+ float gloss=dot(refl,normalize(vec3(-.48,.78,.35)));
+ float key=dot(normal,normalize(vec3(.55,.81,.36)));
+ float lightBand=.52+.25*smoothstep(-.21,-.05,key)+.23*smoothstep(.38,.51,key);
+ vec3 enamel=diffuseColor.rgb;
+ vec3 edge=vec3(.16,.43,.65)*pow(1.-facing,3.6)*(.31+.69*smoothstep(-.53,.57,normal.y));
+ float strip=smoothstep(.26,.34,refl.y)-smoothstep(.44,.49,refl.y);
+ vec3 spec=vec3(.14,.18,.255)*smoothstep(.83,.957,gloss)+vec3(.62,.68,.71)*smoothstep(.972,.991,gloss);
+ vec3 bounce=(.013+.126*enamel)*vec3(.54,.86,1.)*smoothstep(-.1,.74,refl.y);
+ outgoingLight=outgoingLight*lightBand+edge+spec+bounce+strip*(.014+.065*enamel);
  #include <opaque_fragment>`,
   )
 }
@@ -137,7 +141,7 @@ export function dispose(p) {
 }
 
 // A shared sculpted rig. Each cross section is [height, half width, depth, forward offset].
-function shellPart(parent, color, profile, n = 12) {
+function shellPart(parent, color, profile, n = 18) {
   const v = [],
     idx = []
   for (let j = 0; j < profile.length; j++) {
@@ -246,12 +250,17 @@ export function pilot(id, alt = false) {
  vec4 p=modelViewMatrix*vec4(position,1.);view=-p.xyz;N=normalMatrix*normal;gl_Position=projectionMatrix*p;}`,
       fragmentShader: `varying vec3 N;varying vec3 view;void main(){
  vec3 n=normalize(N);
+ vec3 ref=reflect(-normalize(view),n);
  float y=n.y+.18*n.x+.054*sin(6.*n.x+n.z);
+ float sun=dot(n,normalize(vec3(-.38,.58,.83)));
  float edge=1.-clamp(dot(n,normalize(view)),0.,1.);
  vec3 c=mix(vec3(.59,.34,.23),vec3(.95,.78,.46),smoothstep(-.63,-.61,y));
  c=mix(c,vec3(1.,.93,.71),smoothstep(-.09,-.07,y));
  c=mix(c,vec3(1.,.997,.94),smoothstep(.41,.44,y));
- c+=pow(edge,3.)*vec3(.23,.36,.46);
+ c*=.75+.24*smoothstep(-.64,.62,n.y);
+ c+=pow(edge,2.8)*vec3(.33,.51,.69)+vec3(.19,.12,.08)*smoothstep(.89,.97,sun);
+ c+=vec3(.31)*smoothstep(.985,.996,sun);
+ c+=.12*smoothstep(.94,.98,cos(12.*ref.x))*smoothstep(.21,.3,y)*(1.-smoothstep(.31,.39,y));
  gl_FragColor=vec4(c,1.);}`,
     })
     visor.userData.temp = true
@@ -311,12 +320,38 @@ export function pilot(id, alt = false) {
     cyl(head, steel, 0, 0.063, 0.272, 0.121, 0.117, 1, 12, Math.PI / 2)
     orb(head, lamp, 0, 0.067, 0.326, 0.083, 0.083, 0.026)
   }
+  // Raised flanges wrap the breastplate and join the rear power cells.
+  for (const s of sides) {
+    rod(body, accent, V(0.08 * s, 0.424, 0.174), V(0.245 * s, 0.582, 0.125), 0.028, 0.72)
+    rod(body, lamp, V(0.087 * s, 0.461, 0.19), V(0.168 * s, 0.546, 0.176), 0.011, 0.46)
+    rod(body, ink, V(0.224 * s, 0.429, -0.19), V(0.182 * s, 0.645, -0.253), 0.042, 1.13)
+    rod(body, steel, V(0.177 * s, 0.614, -0.267), V(0.142 * s, 0.673, -0.149), 0.039, 1.04)
+    plate(body, paint, 0.173 * s, 0.227, -0.126, 0.107, 0.112, 0.134, 0, 0.41 * s, -0.28 * s)
+    if (!heavy && !archer && !shade) {
+      cyl(head, ink, 0.265 * s, 0.137, 0.002, 0.041, 0.014, 1, 12, 0, 0, Math.PI / 2)
+      cyl(head, lamp, 0.274 * s, 0.137, 0.002, 0.025, 0.016, 1, 12, 0, 0, Math.PI / 2)
+    }
+  }
   // Split capacitor pack and harness.
   plate(body, ink, 0, 0.441, -0.206, 0.408, 0.411, 0.194)
   plate(body, shade ? accent : paint, 0, 0.459, -0.305, 0.287, 0.313, 0.091)
   plate(body, ink, 0, 0.434, -0.355, 0.163, 0.174, 0.033)
   for (let i = 0; i < 3; i++)
-    box(body, i === 2 ? '!#aaffff' : steel, 0, 0.389 + i * 0.043, -0.376, 0.116, 0.019, 0.01)
+    for (const s of sides)
+      box(
+        body,
+        i === 0 ? steel : lamp,
+        s * 0.037,
+        0.397 + i * 0.042,
+        -0.384,
+        0.079,
+        0.016,
+        0.017,
+        0,
+        0,
+        s * 0.4,
+      )
+  plate(body, accent, 0, 0.586, -0.355, 0.194, 0.024, 0.026)
   for (let s of sides) {
     cyl(body, ink, 0.192 * s, 0.418, -0.341, 0.069, 0.083, 1, 12, Math.PI / 2)
     cyl(body, '!#a6efff', 0.192 * s, 0.418, -0.39, 0.04, 0.025, 1, 12, Math.PI / 2)
@@ -391,6 +426,10 @@ export function pilot(id, alt = false) {
       9,
     )
     cyl(knee, accent, 0, -0.138, -0.016, 0.116, 0.032)
+    plate(knee, midnight, 0, -0.237, -0.137, 0.078, 0.211, 0.036, 0.135)
+    box(knee, lamp, 0, -0.213, -0.158, 0.024, 0.111, 0.011, 0.135)
+    cyl(knee, steel, 0, -0.414, -0.05, 0.094, 0.032, 1, 12)
+    plate(knee, accent, 0, -0.493, -0.148, 0.141, 0.068, 0.045)
     plate(knee, ink, 0, -0.48, 0.013, 0.183, 0.164, 0.314, -0.05)
     plate(knee, steel, 0, -0.51, 0.112, 0.18, 0.084, 0.152)
     plate(knee, ink, 0, -0.556, 0.022, 0.19, 0.043, 0.348)
@@ -415,6 +454,9 @@ export function pilot(id, alt = false) {
     orb(upper, heavy ? paint : shade ? accent : midnight, 0, 0.006, 0, 0.129, 0.135, 0.139)
     plate(upper, paint, 0.085 * s, 0.003, 0, 0.085, 0.169, 0.226, 0, 0, -0.16 * s)
     box(upper, bone, 0.13 * s, 0.016, 0, 0.009, 0.027, 0.124)
+    cyl(upper, midnight, 0.119 * s, 0.007, 0, 0.069, 0.039, 1, 12, 0, 0, Math.PI / 2)
+    cyl(upper, accent, 0.14 * s, 0.007, 0, 0.042, 0.012, 1, 12, 0, 0, Math.PI / 2)
+    rod(upper, steel, V(0, -0.069, -0.112), V(0.03 * s, -0.251, -0.108), 0.022, 0.52)
     orb(elbow, steel, 0, 0, 0, 0.073, 0.077, 0.079)
     shellPart(
       elbow,
@@ -531,20 +573,22 @@ export function pose(
   const step = t * 11.4,
     bob = Math.sin(2.7 * t) * 0.012,
     heavy = m.id === 3
-  m.body.position.y = 1.11 + bob + walk * 0.038 * Math.abs(Math.cos(step))
+  m.body.position.y = 1.11 + bob + walk * 0.047 * Math.cos(2 * step)
   m.body.rotation.set(
-    0.19 * walk + 0.044 * fire,
-    Math.cos(step) * 0.106 * walk * (1 - fire),
-    0.023 * Math.sin(t * 1.1),
+    0.248 * walk + 0.044 * fire,
+    Math.sin(step) * 0.173 * walk * (1 - fire),
+    0.023 * Math.sin(t * 1.1) + 0.072 * walk * Math.cos(step),
   )
   m.head.rotation.y = Math.sin(t * 1.4) * 0.124 * (1 - fire)
   m.head.rotation.x = -0.12 * walk + 0.048 * Math.cos(t)
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1,
       a = s * Math.sin(step) * walk
-    m.legs[i].rotation.x = 0.597 * a - air * (i ? 0.585 : -0.226) - walk * 0.17
-    m.knees[i].rotation.x =
-      0.063 + Math.max(0, s * Math.cos(step)) * 0.785 * walk + air * (i ? 0.744 : 0.377)
+    const lift = Math.max(0, s * Math.cos(step)) * walk
+    m.legs[i].rotation.z = s * (0.126 + 0.053 * walk)
+    m.legs[i].position.y = m.body.position.y + 0.005
+    m.legs[i].rotation.x = 0.774 * a - 0.22 * lift - air * (i ? 0.585 : -0.226) - walk * 0.17
+    m.knees[i].rotation.x = 0.063 + lift * 1.26 + air * (i ? 0.744 : 0.377)
     const hand = attack?.hand === i
     const active = hand || m.id === 0 || m.id === 1 || m.id === 8 || (m.id === 6 && attack?.i === 3)
     const charge = attack ? Math.min(1, attack.elapsed / attack.wind) : 0
@@ -576,17 +620,22 @@ export function pose(
                   ? -0.09
                   : 1.35
     arm.rotation.set(
-      T.MathUtils.lerp(0.43 * a + 0.061 + bob, -1.28 + pitch * 0.72, raise) - kick * 0.21,
+      T.MathUtils.lerp(-0.62 * a + 0.061 + bob + walk * 0.27, -1.28 + pitch * 0.72, raise) -
+        kick * 0.21,
       0,
       s * (heavy ? 0.278 : m.id === 7 ? 0.34 : 0.169) + 0.082 * a,
     )
-    elbow.rotation.x = T.MathUtils.lerp(-0.258 - 0.322 * walk, -0.253, raise) - 0.24 * kick
+    elbow.rotation.x = T.MathUtils.lerp(-0.258 - 0.69 * walk, -0.253, raise) - 0.24 * kick
     gun.rotation.set(T.MathUtils.lerp(rest, 1.53 + pitch * 0.28 - m.body.rotation.x, raise), 0, 0)
     if (m.id === 8) {
       elbow.rotation.x -= 0.73 * (1 - raise)
       gun.rotation.z = t * (s * 1.5 + raise * 3.6)
     }
-    if (m.id === 4 && !i) gun.rotation.y = -(1 - raise) * 0.21
+    if (m.id === 4 && !i) {
+      gun.rotation.y = -(1 - raise) * (0.68 + walk * 0.37)
+      gun.rotation.z = (1 - raise) * (0.19 + 0.26 * walk)
+      arm.rotation.z -= 0.161 * (1 - raise)
+    }
     if (m.id === 3 && i && !swap) gun.rotation.z = t * (raise ? 21 : 1)
     if (m.id === 1 && !i && attack) {
       arm.rotation.x += 1.13 * raise
@@ -635,8 +684,23 @@ export function pose(
       gun.rotation.y = turn * 0.9
       gun.rotation.z = turn
     }
-    if (attack?.i === 3 && m.id === 4 && attack.released)
-      m.body.rotation.y = Math.min(3, (attack.elapsed - attack.wind) / attack.interval) * tau
+    if (attack?.i === 3 && m.id === 4 && attack.released) {
+      const spins = Math.min(3, (attack.elapsed - attack.wind) / attack.interval)
+      const leap = Math.sin((spins * Math.PI) / 3)
+      m.body.rotation.y = spins * tau
+      m.body.rotation.z += leap * 0.22
+      m.legs[i].rotation.y = m.body.rotation.y
+      m.legs[i].position.set(
+        s * 0.12 * Math.cos(m.body.rotation.y),
+        m.body.position.y + 0.005,
+        -s * 0.12 * Math.sin(m.body.rotation.y),
+      )
+      m.legs[i].rotation.x -= leap * (i ? 0.77 : 0.29)
+      m.knees[i].rotation.x += leap * (i ? 0.84 : 0.41)
+    } else if (m.id === 4) {
+      m.legs[i].rotation.y = 0
+      m.legs[i].position.set(s * 0.12, m.body.position.y + 0.005, 0)
+    }
     if (attack?.melee || (attack?.i === 3 && (m.id === 5 || m.id === 7))) {
       m.knees[i].rotation.x += charge * fade * 0.37
       m.legs[i].rotation.x -= charge * fade * 0.21

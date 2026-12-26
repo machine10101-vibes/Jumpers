@@ -1,0 +1,457 @@
+import * as T from 'three'
+import { V, tau, sides, mesh, group, bake, orb, hoop, rod, cyl, box, rock } from './models.js'
+const { cos, sin, PI, pow, sqrt } = Math
+const pearl = '#faf5de',
+  dusk = '#464165',
+  gold = '!#ffe469',
+  cyan = '!#8ffeff'
+const polar = (a, r, y) => V(sin(a) * r, y, -cos(a) * r)
+
+// Indexed patches keep a continuous normal across bends. Foliage and the
+// embossed garden walls share a buffer, including their baked occlusion.
+function surfaces(parent) {
+  const pos = [],
+    rgb = [],
+    index = []
+  function patch(w, h, fn) {
+    const base = pos.length / 3
+    for (let j = 0; j <= h; j++)
+      for (let i = 0; i <= w; i++) {
+        const [point, color, k = 1] = fn(i / w, j / h)
+        const c = new T.Color(color)
+        pos.push(point.x, point.y, point.z)
+        rgb.push(c.r * k, c.g * k, c.b * k)
+        if (i && j) {
+          const b = base + j * (w + 1) + i
+          index.push(b - w - 2, b - w - 1, b, b - w - 2, b, b - 1)
+        }
+      }
+  }
+  function finish() {
+    if (!pos.length) return
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+    geo.setIndex(index)
+    geo.computeVertexNormals()
+    geo.userData.baked = true
+    const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+    mat.userData.temp = true
+    const o = mesh(parent, geo, mat)
+    o.castShadow = o.receiveShadow = true
+  }
+  return { patch, finish }
+}
+
+// A curved central spine with a folded blade on either side.
+function rosette(s, x, y, z, size, n, rand, violet = false) {
+  for (let j = 0; j < n; j++) {
+    const a = j * 2.4 + z,
+      reach = size * (0.35 + (0.79 * j) / n),
+      rise = size * (1.32 - (0.71 * j) / n) * (0.75 + rand() * 0.67)
+    const c = new T.Color(violet ? '#ad39ae' : j % 3 ? '#2bab55' : '#6aac24')
+    const tip = new T.Color(violet ? '#ffc686' : j % 5 ? '#c5ed34' : '#ff9943')
+    s.patch(2, 6, (u, v) => {
+      const side = (u - 0.5) * size * 0.37 * pow(sin(v * PI), 0.72)
+      const t = reach * pow(v, 1.55)
+      const p = V(
+        x + t * sin(a) + side * cos(a),
+        y + rise * sin(v * 2.22) - Math.abs(side) * 0.59,
+        z + t * cos(a) - side * sin(a),
+      )
+      return [p, c.clone().lerp(tip, v * v * 0.92), (0.56 + 1.29 * v) * (u === 1 ? 0.67 : 1)]
+    })
+  }
+}
+
+function garden(g, s, h, rand) {
+  const count = 8
+  for (let j = 0; j < count; j++) {
+    const angle = (u) => ((j + u - 0.32) * tau) / count
+    const sill = (u) => 5.4 + 11.8 * pow(sin(PI * u), 2) * (1.15 - 0.52 * u)
+    // Offset the crown relative to the sill. Two rising branches join at
+    // each supporting fin, framing an open window onto the sky.
+    s.patch(52, 7, (u, v) => {
+      const r = 60 - 0.85 * sin(PI * v) + 0.6 * cos(tau * u)
+      return [polar(angle(u), r, -5 + v * (5 + sill(u))), pearl, 0.58 + 0.54 * v]
+    })
+    s.patch(52, 5, (u, v) => {
+      const a = angle(u),
+        cut = pow(Math.max(0, sin(PI * u)), 0.48)
+      const lower = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
+      const upper = 26 + 3.4 * sin(a * 3)
+      return [
+        polar(a, 60 + 3.2 * v - 0.47 * (1 - cut), lower + (upper - lower) * v),
+        pearl,
+        0.62 + 0.44 * v,
+      ]
+    })
+    s.patch(52, 6, (u, v) => {
+      const a = angle(u),
+        cut = pow(Math.max(0, sin(PI * u)), 0.48),
+        y = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
+      return [
+        polar(a, 60 - 0.47 * (1 - cut) + v * 4, y - 1.03 * sin(v * PI)),
+        pearl,
+        0.65 + 0.32 * cos(v * PI),
+      ]
+    })
+    s.patch(52, 5, (u, v) => [
+      polar(angle(u), 60 + 0.6 * cos(tau * u) + v * 4, sill(u) + 0.65 * sin(v * PI)),
+      pearl,
+    ])
+    // Sunken leaf beds with a narrow cream border and shadowed lower rim.
+    function inset(u, v, offset = 0) {
+      const k = 0.055 + 0.89 * u,
+        a = angle(k),
+        mid = (sill(k) + 0.3) * 0.5
+      const dy = (sill(k) - 2.92) * pow(sin(u * PI), 0.38) * 0.5
+      return polar(
+        a,
+        58.18 + 0.6 * cos(tau * k) + 0.38 * sin(PI * v) + offset,
+        mid + (2 * v - 1) * dy,
+      )
+    }
+    s.patch(46, 10, (u, v) => [
+      inset(u, v),
+      '#68b528',
+      0.38 + 0.65 * sin(v * PI) * (0.45 + 0.55 * sin(u * PI)),
+    ])
+    for (let k = 0; k < 48; k++) {
+      const u = 0.06 + rand() * 0.88,
+        v = 0.12 + rand() * 0.76,
+        p = inset(u, v, -0.12),
+        a = angle(u),
+        lean = rand() * 2 - 1
+      const r = 0.42 + rand() * 0.73
+      s.patch(2, 3, (t, w) => {
+        const width = ((t - 0.5) * sin(w * PI) + lean * w) * r
+        const depth = 0.47 * w * r
+        return [
+          V(
+            p.x + cos(a) * width - sin(a) * depth,
+            p.y + w * r * (0.7 + 0.3 * cos(t * PI)),
+            p.z + sin(a) * width + cos(a) * depth,
+          ),
+          k % 3 ? '#9cd336' : '#55ae25',
+          0.35 + 0.65 * w,
+        ]
+      })
+    }
+    // Tapering overhead ribs cast sweeping shadows across the lawn.
+    const a = angle(0)
+    s.patch(35, 6, (u, v) => {
+      const phi = a + u * 0.51,
+        r = 61 - 43 * u
+      const w = (v - 0.5) * (1.45 + 7.4 * pow(1 - u, 3) + u * 1.57)
+      const p = polar(phi, r, 18.8 + 9 * sin(u * PI * 0.67) - 0.44 * sin(PI * v))
+      p.x += cos(phi) * w
+      p.z += sin(phi) * w
+      return [p, pearl, 0.78 + 0.27 * sin(PI * v)]
+    })
+    for (let k = 0; k < 3; k++) {
+      let p = polar(a + k * 0.221 + 0.17, 48 + rand() * 3, 0)
+      const y = h(p.x, p.z)
+      if (k !== 2 || j % 2) basin(g, s, p.x, y, p.z, 1.96 + rand() * 2.43, rand)
+    }
+  }
+  for (const [y, r, c, t] of [
+    [26, 18.7, pearl, 0.092],
+    [25.59, 16.91, cyan, 0.019],
+    [26, 17.33, '#5b9579', 0.016],
+  ])
+    hoop(g, c, 0, y, 0, r, t, PI / 2)
+  for (let i = 0; i < 174; i++) {
+    let x = rand() * 88 - 44,
+      z = rand() * 88 - 44
+    if (Math.abs(Math.hypot(x + 7, z) - 26) < 2.8 || Math.abs(Math.hypot(x - 22, z + 4) - 20) < 2.5)
+      continue
+    const m = Math.max(Math.abs(x), Math.abs(z))
+    rosette(s, x, h(x, z) - 0.08, z, (m > 34 ? 1.62 : 0.59) * (0.35 + rand()), 7, rand)
+  }
+}
+function basin(g, s, x, y, z, r, rand) {
+  cyl(g, '#7abdb6', x, y - 0.02, z, r * 0.74, r * 0.91, 1.26, 28)
+  cyl(g, pearl, x, y + 0.41 * r, z, r * 0.98, 0.21 * r, 1.05, 36)
+  cyl(g, '!#40d9d3', x, y + 0.54 * r, z, r * 0.97, 0.116 * r, 0.92, 36)
+  hoop(g, '!#cbffff', x, y + 0.55 * r, z, r, 0.014, PI / 2)
+  hoop(g, pearl, x, y + 0.61 * r, z, r * 0.72, 0.061, PI / 2)
+  rosette(s, x, y + 0.56 * r, z, r, 13, rand)
+}
+
+// Split a torus into separate ceramic plates, leaving the conduit inside visible.
+function transit(g, x, y, z, r, angle, tilt, moon = false) {
+  const joint = moon ? '#141f42' : '#775373',
+    edge = moon ? cyan : gold
+  const o = group(g, x, y, z)
+  o.rotation.set(tilt, angle, 0, 'YXZ')
+  hoop(o, joint, 0, 0, 0, r, 0.103)
+  hoop(o, edge, 0, 0, 0.016 * r, r * 0.885, 0.017)
+  hoop(o, moon ? '!#91aeff' : '!#fff6ab', 0, 0, 0.03 * r, r * 0.858, 0.004)
+  const n = 24
+  const piece = new T.TorusGeometry(r, r * 0.13, 10, 6, tau / n - 0.013)
+  for (let j = 0; j < n; j++) {
+    const a = (tau * j) / n
+    const segment = mesh(
+      o,
+      piece,
+      moon ? (j % 3 ? '#2a4262' : '#354b74') : j % 4 ? '#ece3d9' : '#ba99bc',
+    )
+    segment.rotation.z = a
+    if (j % 3 === 0)
+      box(o, edge, r * cos(a), r * sin(a), 0.116 * r, 0.118 * r, 0.018 * r, 0.022 * r, 0, 0, a)
+  }
+  bake(o)
+}
+function desert(g, s, h, rand) {
+  for (let j = 0; j < 15; j++) {
+    const a = (j * tau) / 15 - 0.16,
+      r = 47 + rand() * 23
+    const p = polar(a, r, -2)
+    if (j % 3 === 0) transit(g, p.x, j ? 1 : 6, p.z, j ? 10 + rand() * 11 : 15, -a, j ? 0.69 : 0)
+    else {
+      const radius = 7 + rand() * 9
+      orb(g, j % 2 ? '#ba92b6' : '#806694', p.x, -3, p.z, radius, radius * 0.71, radius * 0.83)
+      for (let k = -2; k <= 2; k++) {
+        const rad = radius * sqrt(1 - 0.099 * k * k)
+        const ring = hoop(
+          g,
+          k ? '#684569' : cyan,
+          p.x + 0.31 * k * radius,
+          -3,
+          p.z,
+          rad,
+          0.023,
+          0,
+          PI / 2,
+        )
+        ring.scale.y *= 0.72
+        ring.scale.x *= 0.86
+      }
+    }
+  }
+  // Distant rolling sand ridges, beyond the play area.
+  for (let k = 0; k < 3; k++)
+    s.patch(144, 10, (u, v) => {
+      const a = tau * u,
+        r = 48 + k * 21 + v * 39
+      const y = -6 + (9 + 5 * sin(a * 7 + k * 2) + k * 5 + 3 * cos(4 * a)) * sin(v * PI)
+      return [polar(a, r, y), '#ffc569', 0.73 + 0.31 * sin(a * 5 - v)]
+    })
+  for (let i = 0; i < 54; i++) {
+    const a = i * 2.4,
+      p = polar(a, 28 + rand() * 18, 0),
+      y = h(p.x, p.z)
+    for (let j = 0; j < 5; j++) {
+      const x = p.x + rand() * 3 - 1.5,
+        z = p.z + rand() * 3 - 1.5
+      rock(
+        g,
+        j ? '#d45620' : '#ffe178',
+        x,
+        y - 0.2,
+        z,
+        0.28,
+        0.37 + rand() * 0.78,
+        0.32,
+        0.35,
+        0,
+        j * 0.13,
+      )
+    }
+  }
+}
+
+function furnace(g, glow) {
+  const distance = 57,
+    count = 12
+  for (let i = 0; i < count; i++) {
+    const a = (tau * i) / count
+    const wall = group(g, ...polar(a, distance, 0).toArray())
+    wall.rotation.y = -a
+    box(wall, '#240e26', 0, 14, -2, 31, 40, 4)
+    box(wall, '#571333', 0, 5, 0.1, 28, 13, 0.69)
+    for (const y of [0.8, 10, 25]) {
+      box(wall, '#170d21', 0, y, 1, 31, 1.46, 3.4)
+      box(wall, '!#ff4522', 0, y, 2.72, 31, 0.118, 0.12)
+    }
+    for (const sign of sides) {
+      const amber = '!#ffb128'
+      box(wall, '#321029', 13.27 * sign, 11, 2, 2.94, 29, 5.7, 0, 0, -0.07 * sign)
+      box(wall, amber, 13.1 * sign, 11.8, 4.85, 0.117, 22, 0.192, 0, 0, -0.07 * sign)
+      const points = [
+        [0, 4],
+        [4, 4],
+        [7, 7],
+        [10, 7],
+        [14, 3],
+        [16, 3],
+      ]
+      for (let j = 1; j < points.length; j++) {
+        const at = (k) => V(sign * points[k][0], points[k][1], 0.51)
+        rod(wall, j % 3 ? amber : '!#ff6a22', at(j - 1), at(j), 0.109)
+      }
+      for (let j = 0; j < 4; j++)
+        box(wall, '!#ff9a18', sign * (7.4 + j * 1.2), 12.3, 1, 0.46, 1.7, 0.31, 0, 0, -0.63 * sign)
+    }
+    box(wall, '#2f1126', 0, 16, 1.4, 8, 8, 1.38, 0, 0, PI / 4)
+    box(wall, '!#ff7321', 0, 16, 2.11, 5, 5, 0.13, 0, 0, PI / 4)
+    box(wall, '#771637', 0, 16, 2.19, 4.6, 4.6, 0.13, 0, 0, PI / 4)
+    glow(wall, '#ff370a', 0, 4, 1, 29, 7, 0.64)
+    glow(wall, '#ff540d', 0, 16, 2.33, 16, 14, 0.52)
+    bake(wall)
+  }
+  for (let i = 0; i < 3; i++)
+    hoop(g, i === 1 ? '!#ff8837' : '#381424', 0, 28 + i * 1.32, 0, 41 - i * 3, 0.016, PI / 2)
+}
+function moon(g, h, rand, glow) {
+  for (let i = 0; i < 7; i++) {
+    const a = (tau * i) / 7 + 0.29,
+      p = polar(a, 67, 0)
+    transit(g, p.x, 2, p.z, 22 + (i % 3) * 7, -a, -0.28, true)
+    for (let k = 0; k < 2; k++)
+      hoop(
+        g,
+        k ? '!#82dfff' : '#283964',
+        p.x,
+        1,
+        p.z,
+        27 + (i % 3) * 7 + 2 * k,
+        k ? 0.005 : 0.051,
+        -0.28,
+        -a,
+      )
+  }
+  for (let i = 0; i < 92; i++) {
+    const a = i * 2.4,
+      r = 47 + rand() * 45,
+      w = 1 + rand() * 6
+    const p = polar(a, r, rand() * 48 - 11),
+      y = p.y
+    const floating = i % 3 === 1,
+      length = floating ? -22 : 58
+    box(g, i % 2 ? '#0c1732' : '#1c2c5c', p.x, y - length / 2, p.z, w, Math.abs(length), w)
+    box(g, i % 2 ? '!#abafff' : cyan, p.x, y, p.z, w + 0.03, 0.057, w + 0.03)
+    if (i % 9 === 1) {
+      box(g, '!#ffac48', p.x, y - 1.5, p.z, w * 0.85, 2.94, w * 0.85)
+      glow(g, '#ff4310', p.x, y - 2, p.z, 13, 13, 0.8)
+    }
+  }
+  for (let j = 0; j < 94; j++) {
+    const x = (rand() - 0.5) * 84,
+      z = (rand() - 0.5) * 84
+    for (let k = 0; k < 12; k++) {
+      const dx = x + rand() * 3,
+        dz = z + rand() * 2
+      const len = 0.09 + rand() * 0.54
+      box(g, k % 3 ? '#359bb3' : '!#31f5ef', dx, h(dx, dz) + len * 0.41, dz, 0.163, len, 0.163)
+    }
+  }
+}
+export function landmarks(scene, i, h, glow) {
+  const g = group(scene),
+    s = surfaces(g)
+  // Repeatable scenery, independent of the run's randomized enemies and loot.
+  let seed = 7589 + i
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  if (i === 0) garden(g, s, h, rand)
+  if (i === 1) desert(g, s, h, rand)
+  if (i === 3) furnace(g, glow)
+  const flower = i === 4 ? fields(g, s, h, rand, glow) : null
+  if (i === 5) moon(g, h, rand, glow)
+  for (const x of [-26, -18, 18, 26])
+    for (const z of [-17, 17]) {
+      const y = h(x, z)
+      if (i === 4) flower(x, z, Math.abs(x) === 18 ? 8 : 12, true)
+      else if (!i) basin(g, s, x, y, z, 1.38, rand)
+      else if (i === 1) {
+        const k = x < 0 ? 1 : -1
+        cyl(g, dusk, x, y + 0.39, z, 1.28, 2.84, 0.85, 16)
+        cyl(g, pearl, x, y + 1.43, z, 1.21, 0.72, 0.96, 16)
+        hoop(g, gold, x, y + 1.87, z, 1, 0.054, PI / 2)
+        orb(g, '#997ea6', x, y + 1.69, z, 1, 1.1, 1)
+        if (Math.abs(x) === 26) transit(g, x + 4 * k, y + 3, z, 4.13, 0, 0)
+      } else {
+        const tint = i === 3 ? '!#ff9e29' : cyan
+        const height = i === 3 ? 7 : 4 + (Math.abs(x) === 18 ? 1 : 6)
+        box(
+          g,
+          i === 3 ? '#481b34' : '#19274d',
+          x,
+          y + height * 0.5 - 0.4,
+          z,
+          2.12,
+          height + 1.2,
+          2.12,
+        )
+        for (let j = 0; j < 4; j++) {
+          const a = PI * 0.5 * j
+          box(
+            g,
+            tint,
+            x + 1.061 * cos(a),
+            y + height * 0.62,
+            z + 1.061 * sin(a),
+            0.043,
+            height * 0.67,
+            0.068,
+            0,
+            -a,
+          )
+        }
+        box(g, tint, x, y + height + 0.4, z, 2.02, 0.41, 2.02)
+        box(g, '#161331', x, y + height + 1.03, z, 2.1, 0.91, 2.1)
+        glow(g, i === 3 ? '#ff5714' : '#29c0ff', x, y + height + 0.32, z, 7, 4)
+      }
+    }
+  s.finish()
+  bake(g)
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = o.receiveShadow = true
+  })
+}
+
+// Oversized lantern flowers frame the distant islands. Bell and petal
+// profiles share a stem so there is no floating geometry at the base.
+function fields(g, s, h, rand, glow) {
+  const flower = (x, z, m, lit) => {
+    const y = h(x, z),
+      r = m * 0.41
+    const top = y + m
+    cyl(g, '#4c2454', x, y + 0.4 * m, z, m * 0.093, 1.27 * m, 0.32, 9)
+    s.patch(36, 7, (u, v) => {
+      const a = tau * u,
+        flute = cos(a * 9)
+      const d = r * (0.16 + v * (0.88 + 0.089 * flute))
+      return [
+        V(x + sin(a) * d, top + r * (0.71 - 0.86 * v * v + 0.056 * v * flute), z + cos(a) * d),
+        v > 0.8 ? '#ff9368' : v > 0.61 ? '#ea4d82' : '#923497',
+        0.83 + 0.2 * flute,
+      ]
+    })
+    orb(g, '#ec536e', x, top - 0.03 * r, z, r * 0.87, r * 0.29, r * 0.87)
+    hoop(g, '!#ffba5e', x, top - 0.124 * r, z, r * 0.848, 0.029, PI / 2)
+    if (lit) {
+      glow(g, '#fc4b86', x, top - 0.26 * r, z, 3.2 * r, 1.7 * r, 0.66)
+      for (let k = 0; k < 9; k++) {
+        const a = (k * tau) / 9,
+          u = x + sin(a) * 0.73 * r,
+          v = z + cos(a) * 0.73 * r,
+          d = r * (0.42 + 0.71 * rand())
+        cyl(g, '#b95086', u, top - 0.5 * d, v, 0.022 * r, d, 0.46, 5)
+        rock(g, k % 2 ? '!#fc79c0' : '!#ffe47b', u, top - d, v, 0.048 * r, 0.12 * r, 0.048 * r)
+      }
+    }
+  }
+  for (let j = 0; j < 26; j++) {
+    const p = polar(2.4 * j, 44 + rand() * 11, 0)
+    flower(p.x, p.z, 7 + rand() * 16, j % 3 === 0)
+  }
+  for (let j = 0; j < 106; j++) {
+    const x = rand() * 83 - 41,
+      z = rand() * 83 - 41
+    rosette(s, x, h(x, z) - 0.06, z, 0.32 + rand() * (Math.abs(x) > 32 ? 1.8 : 0.54), 6, rand, true)
+    if (j % 3 === 0) flower(x, z, 0.44 + rand() * 0.64, false)
+  }
+  return flower
+}

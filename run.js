@@ -5,7 +5,7 @@ import { kits, gear, items, scale, route, payment, scrap, proc } from './rules.j
 import { beast, lords } from './foes.js'
 import { icon } from './icons.js'
 import { windup, animatePilot } from './combat.js'
-import { charge, sparks, arc, warning, energyColumn } from './effects.js'
+import { charge, sparks, arc, warning, energyColumn, fracture } from './effects.js'
 import { draw, clock } from './hud.js'
 const rand = Math.random,
   ri = (n) => Math.floor(n * rand()),
@@ -65,7 +65,9 @@ export class Run {
   enter() {
     if (this.scene) dispose(this.scene)
     this.scene = new T.Scene()
-    this.dust = landscape(this.scene, this.stage)
+    landscape(this.scene, this.stage)
+    this.burstLight = new T.PointLight('#ffffff', 0, 8, 1.65)
+    this.scene.add(this.burstLight)
     this.model = pilot(this.id, this.alt)
     this.scene.add(this.model.root)
     this.p = this.model.root.position
@@ -73,7 +75,8 @@ export class Run {
     this.shade = shadow(this.scene, 3)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     this.yaw = 0
-    this.pitch = 0.163
+    this.pitch = 0.151
+    this.followDistance = 7.53
     this.jump = 0
     this.air = 0
     this.spawnIn = 3
@@ -598,6 +601,10 @@ export class Run {
       0.26,
     )
     glow(o, e.elite === 2 ? '#008bff' : '#ff4214', 0, 0, 0, 8)
+    // Taper the tail against the velocity so side-on volleys read clearly.
+    const tail = v.clone().normalize().multiplyScalar(-6.55)
+    rod(o, e.elite === 2 ? '!#50bfff' : '!#ff5619', V(), tail, 0.65, 0.015)
+    rod(o, '!#fffbc1', V(), tail.clone().multiplyScalar(1.33), 0.26, 0.01)
     this.shots.push({ o, v, life: 4, elite: e.elite, dmg: e.boss ? 21 : 11 })
   }
   cancelCue(e) {
@@ -667,7 +674,10 @@ export class Run {
           this.harm(dmg, e.elite || (this.stage === 2 && e.boss ? 2 : 0))
         const p = V(center.x, this.ground(center.x, center.z) + 0.18, center.z)
         const color = e.elite === 2 ? '!#44eeff' : '!#ff673a'
-        if (c.kind !== 'bite') this.beam(p, p.clone().add(V(0, 7, 0)), color, 0.36, 0.24)
+        if (c.kind !== 'bite') {
+          this.beam(p, p.clone().add(V(0, 7, 0)), color, 0.36, 0.24)
+          fracture(this, p, rad, color)
+        }
         arc(this, p, color, rad, 0, 0.039, tau)
         sparks(this, p, color, 1.73)
       }
@@ -739,7 +749,19 @@ export class Run {
     e.m.rotation.x =
       -wind * (e.type === 0 ? 0.36 : 0.09) + recoil * (e.type === 0 ? 0.31 : 0.14) - e.flinch * 0.81
     e.m.rotation.z = Math.sin(t * 6) * 0.053 * (1 - wind) + e.flinch * 0.64
-    const { legs, mantle, arms } = e.m.userData
+    // Cull models crossing the narrow space between the lens and the player.
+    // The lock indicators and damage volumes still use the actual enemy position.
+    const fromLens = e.p.clone().sub(this.cam.position)
+    const depth = fromLens.dot(this.dir)
+    const radius = e.boss ? 4.65 : 1.56
+    e.m.visible =
+      depth >= Math.min(this.followDistance - 0.82, radius + 2.4) ||
+      fromLens.addScaledVector(this.dir, -depth).length() > radius + 0.6
+    const { legs, mantle, arms, vanes } = e.m.userData
+    vanes?.forEach((wing, j) => {
+      wing.rotation.y = (j ? 1 : -1) * (0.33 * Math.sin(t * 9) + 0.44 * wind - 0.63 * recoil)
+      wing.rotation.z = (j ? 1 : -1) * (0.15 + 0.14 * Math.cos(t * 5) + 0.46 * wind)
+    })
     if (legs)
       legs.forEach((leg, i) => {
         const a = 11 * t + Math.PI * i
@@ -769,7 +791,11 @@ export class Run {
         b.life = 0
       }
       if (p.y < this.ground(p.x, p.z)) b.life = 0
-      if (b.life <= 0) dispose(b.o)
+      if (b.life <= 0) {
+        if (this.cam.position.distanceToSquared(p) > 8)
+          sparks(this, p.clone(), b.elite === 2 ? '!#6de6ff' : '!#ff992c', 0.68)
+        dispose(b.o)
+      }
     }
     this.shots = this.shots.filter((b) => b.life > 0)
   }
@@ -850,7 +876,11 @@ export class Run {
       .add(V(0, 2.91, 0))
       .addScaledVector(right, 0.116)
     let view = forward.clone().multiplyScalar(Math.cos(this.pitch)).setY(-Math.sin(this.pitch))
-    let gap = 6.23
+    // Smoothly widen the frame for sprinting and lunges without changing the aim ray.
+    const distance =
+      7.53 + (sprint ? this.walk * 0.61 : 0) + (this.dash > 0 && this.id !== 7 ? 1.11 : 0)
+    this.followDistance += (distance - this.followDistance) * (1 - Math.exp(-dt * 9))
+    let gap = this.followDistance
     // Pull the camera forward when a masonry support would hide the player.
     for (let x of [-26, -18, 18, 26])
       for (let z of [-17, 17]) {
@@ -869,6 +899,7 @@ export class Run {
   step(dt) {
     if (this.done) return
     this.t += dt
+    this.burstLight.intensity *= Math.exp(-dt * 17)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     for (let key of [
       'immune',
@@ -887,7 +918,7 @@ export class Run {
     if (this.burn > 0) this.hp -= dt * 4
     if (this.hp <= 0) return this.end(false)
     if (this.t - this.lastHit > 4) this.hp = Math.min(this.max, this.hp + dt * this.max * 0.022)
-    this.dust.position.y = Math.sin(this.t * 0.59) * 0.66
+    this.scene.userData.tick.value = this.t
     if (this.stealth > 0 && rand() < 0.14) this.puff(this.p, '!#8251ce')
     this.motes.rotation.y += dt * 0.44
     if (this.boss) {
