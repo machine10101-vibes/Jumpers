@@ -149,7 +149,7 @@ export class Run {
     this.planet = false
     this.gate = this.add('Gate', ...gateSite(this.stage)).p
     this.motes = group(this.scene, ...this.gate.toArray())
-    for (let j = 0; j < 52; j++) {
+    for (let j = 0; j < 78; j++) {
       let a = rand() * tau
       rock(
         this.motes,
@@ -157,9 +157,9 @@ export class Run {
         Math.sin(a) * (1 + 4 * rand()),
         rand() * 12,
         Math.cos(a) * (1 + rand() * 4),
-        0.075,
-        0.16,
-        0.075,
+        j%3?.054:.087,
+        j%3?.194:.325,
+        .054,0,a,.18,
       )
     }
     this.gateModel = this.objects.find((o) => o.type === 'Gate').model
@@ -183,7 +183,7 @@ export class Run {
     scatterLoot(this)
     updateStations(this)
     for (let d of this.drones) {
-      d.model = station('Drone')
+      d.model = station('Drone',d.healer?'Medic':'Gunner')
       this.scene.add(d.model)
     }
     for (let j = 0; j < 4 * (this.mods[0] ? 2 : 1); j++)
@@ -448,9 +448,9 @@ export class Run {
         tracer(this, o.p.clone().add(V(0, 2, 0)), elite.p, '!#ffc447', 0.08, 0.55, V(0, 5, 0), 0, 'star')
       }
     } else if (kind === 'Drone') {
-      let model = station(kind)
-      this.scene.add(model)
       let healer = this.drones.length % 2 === 1
+      let model = station(kind,healer?'Medic':'Gunner')
+      this.scene.add(model)
       this.drones.push({ model, healer })
       this.say(healer ? 'Medic drone online' : 'Gunner drone online')
     } else if (kind === 'Shrine') {

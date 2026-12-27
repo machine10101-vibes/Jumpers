@@ -1100,3 +1100,35 @@ test('guardian enters the faster phase only once and the HUD matches the attack 
   assert.equal(r.log.filter(entry => entry.text.includes('enraged')).length, 1)
   assert.match(ui.boss.innerHTML, /Enraged/)
 })
+
+const { icon } = await import('./icons.js')
+const { gear, items } = await import('./rules.js')
+const { pilot, pose, dispose } = await import('./models.js')
+const { beast } = await import('./foes.js')
+const { station } = await import('./world.js')
+test('inventory art is unique and independent of ability glyphs', () => {
+  const symbols = [...gear, ...items].map((row) => icon(row[2]))
+  assert.equal(new Set(symbols).size, symbols.length)
+  assert.ok(!symbols.includes(icon('cube')))
+})
+test('both finishes, elite silhouettes and guardian trim have finite bounds', () => {
+  const check = (o) => {
+    o.updateMatrixWorld(true)
+    o.traverse((child) => {
+      if (!child.isMesh) return
+      child.geometry.computeBoundingSphere()
+      assert.ok(Number.isFinite(child.geometry.boundingSphere.radius))
+      assert.ok(child.matrixWorld.elements.every(Number.isFinite))
+    })
+    dispose(o)
+  }
+  for (let i = 0; i < kits.length; i++)
+    for (const polar of [true, false]) {
+      const m = pilot(i, polar)
+      pose(m, 1)
+      check(m.root)
+    }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) check(beast(i, 0, j))
+  for (let i = 0; i < 6; i++) check(beast(3, i, 0))
+  for (const role of ['Gunner', 'Medic']) check(station('Drone', role))
+})

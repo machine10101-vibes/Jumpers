@@ -4,16 +4,20 @@ import { V, tau, mesh, group, rod, orb, put } from './models.js'
 import { glow } from './world.js'
 
 // A moving rim on a shared shell keeps air hits visible above uneven ground.
-const shell = new T.SphereGeometry(1, 32, 18)
+const shell = new T.SphereGeometry(1, 64, 36)
 // One draw call per ailment. Reuse the geometry for both rising embers
 // and the ring of ice splinters that forms around a chilled pilot's boots.
 const motes = new T.InstancedBufferGeometry()
 const crystal = new T.OctahedronGeometry(1)
 motes.setAttribute('position', crystal.attributes.position)
-motes.instanceCount = 26
-motes.setAttribute('phase', new T.InstancedBufferAttribute(
-  Float32Array.from({ length: motes.instanceCount }, (_, i) => i / motes.instanceCount), 1,
-))
+motes.instanceCount = 44
+motes.setAttribute(
+  'phase',
+  new T.InstancedBufferAttribute(
+    Float32Array.from({ length: motes.instanceCount }, (_, i) => i / motes.instanceCount),
+    1,
+  ),
+)
 export function ailment(r, key) {
   const ice = key === 'slow'
   const mat = new T.ShaderMaterial({
@@ -35,6 +39,8 @@ export function ailment(r, key) {
         brightness=sin(3.14159*t);
         vec3 p=position*vec3(.047,ice ? .19 : .128,.047)*brightness;
         p.xz+=vec2(cos(a),sin(a))*(radius+p.y*.46);
+        if(!ice)p.xz+=vec2(sin(phase*6.+t*8.),cos(phase*8.+t*11.))*.088*t;
+        else p.y+=.057*cos(a*6.+elapsed*6.);
         p.y+=h;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
@@ -43,7 +49,7 @@ export function ailment(r, key) {
       varying float brightness;
       void main() {
         vec3 tint=ice ? vec3(.12,.77,1.) : vec3(1.,.12,.009);
-        gl_FragColor=vec4(mix(tint,vec3(1.),.33*brightness),brightness);
+        gl_FragColor=vec4(mix(tint,vec3(1.),.62*pow(brightness,5.)),brightness*.85);
         #include <colorspace_fragment>
       }`,
   })
@@ -53,7 +59,8 @@ export function ailment(r, key) {
   r.scene.add(o)
   const start = r.t
   const fx = {
-    o, life: r[key],
+    o,
+    life: r[key],
     update() {
       o.position.copy(r.p)
       mat.uniforms.elapsed.value = r.t - start
@@ -88,7 +95,9 @@ export function shockwave(r, center, color, radius) {
         float belt = abs(local.y + .28*local.x - .16*sin(4.*age));
         float band = 1.-smoothstep(.006,.047,belt);
         float ripple = 1.-smoothstep(.0,.018,abs(belt-.12-.25*age));
-        float light = (.9*rim + band + .42*ripple)*(1.-age)*(1.-age);
+        float orbit=abs(local.y-.21*local.z+.08*cos(6.*age));
+        float web=1.-smoothstep(.004,.022,abs(orbit-.37*age));
+        float light = (.77*rim + band + .42*ripple+.52*web)*(1.-age)*(1.-age);
         gl_FragColor=vec4(mix(tint,vec3(1.),.65*band),light);
         #include <colorspace_fragment>
       }`,
@@ -98,7 +107,8 @@ export function shockwave(r, center, color, radius) {
   o.position.copy(center)
   r.scene.add(o)
   r.fx.push({
-    o, life: 0.36,
+    o,
+    life: 0.36,
     update(f) {
       o.scale.setScalar(radius * (0.32 + 0.68 * (1 - (1 - f) ** 3)))
       material.uniforms.age.value = f
@@ -118,12 +128,13 @@ export function arc(
   life = 0.267,
   travel = null,
 ) {
-  const geo = new T.PlaneGeometry(1, 1, 44, 1),
+  const subdivisions = 104
+  const geo = new T.PlaneGeometry(1, 1, subdivisions, 1),
     pos = geo.attributes.position
   for (let j = 0; j < pos.count; j++) {
-    const u = (j % 45) / 44,
+    const u = (j % (subdivisions + 1)) / subdivisions,
       theta = (u - 0.5) * span,
-      outer = j < 45
+      outer = j <= subdivisions
     const radius = range * (outer ? 1 : 1 - (span >= tau ? 0.176 : 0.36 * Math.sin(Math.PI * u)))
     if (tilt < 0) geo.attributes.uv.setX(j, 1 - u)
     pos.setXYZ(j, Math.sin(theta) * radius, 0, -Math.cos(theta) * radius)
@@ -148,7 +159,9 @@ export function arc(
      float head=.54+.65*smoothstep(0.,.46,age);
      float crest=ring ? pow(.5+.5*cos(18.84956*v.x-14.*age),5.) : 1.-smoothstep(.0,.18,abs(v.x-head+.06));
      float reveal=ring?1.:(1.-smoothstep(head-.09,head+.04,v.x))*smoothstep(-.36,.04,v.x-age*.52);
-     float alpha=pow(v.y,2.31)+.38*blade+.25*wake*v.y+.39*crest*v.y;
+     float filament=1.-smoothstep(.003,.019,abs(v.y-.78-.053*cos(21.*v.x+age*8.)));
+     float echo=1.-smoothstep(.005,.026,abs(v.y-.35-.19*v.x-.07*sin(9.*v.x)));
+     float alpha=pow(v.y,2.87)+.34*blade+.21*wake*v.y+.39*crest*v.y+.51*filament+.27*echo;
      gl_FragColor=vec4(mix(tint,vec3(1.),min(1.,edge+.39*crest)),alpha*reveal*(1.-age));
      #include <colorspace_fragment>
    }`,
@@ -173,8 +186,8 @@ export function arc(
 function splinters() {
   const shape = [],
     velocity = []
-  for (let j = 0; j < 38; j++) {
-    const y = (j + 0.5) / 19 - 1
+  for (let j = 0; j < 54; j++) {
+    const y = (j + 0.5) / 27 - 1
     const a = j * 2.399963
     const radius = Math.sqrt(1 - y * y)
     const speed = 0.7 + (1.4 * ((17 * j) % 37)) / 37
@@ -287,7 +300,8 @@ export function shock(r, center, radius, col, inward = false) {
       float mist=(1.-smoothstep(0.,.28,d))*smoothstep(-.015,.01,d);
       float trail=mist*(.19+.65*(inward?spiral:jet));
       float echo=1.-smoothstep(0.,.013,abs(d-.088));
-      float alpha=(lip+trail+.42*echo)*(1.-age*age);
+      float wakes=pow(.5+.5*cos(111.*d+sin(a*15.)),8.)*mist;
+      float alpha=(lip+trail+.42*echo+.23*wakes)*(1.-age*age);
       gl_FragColor=vec4(mix(tint,vec3(1.),lip*.65),alpha);
       #include <colorspace_fragment>
     }`,
@@ -346,7 +360,7 @@ function vortex(parent, color) {
       void main(){
         float core=1.-smoothstep(.012,.096,abs(v.y-.22));
         float light=pow(.5+.5*cos(12.566*v.x+progress*14.),4.);
-        float strength=sin(3.14159*v.x)*(.19+.31*light+.7*core+.18*(1.-smoothstep(.1,.45,abs(v.y))));
+        float strength=sin(3.14159*v.x)*(.129+.15*pow(.5+.5*cos(79.*v.x-9.*light),4.)+.31*light+.7*core+.18*(1.-smoothstep(.1,.45,abs(v.y))));
         gl_FragColor=vec4(mix(tint,vec3(1.),core*light),strength);
         #include <colorspace_fragment>
       }`,
@@ -427,9 +441,11 @@ export function warning(r, center, rad, direction = null, length = 0) {
       float crackle=cracks*(.33+.67*fill);
       float ticks=lane?fract(v.y*18.-q.x*.57):fract(atan(v.x-.5,v.y-.5)*6.3662);
       float warn=step(.78,ticks)*smoothstep(.8,.83,side)*(1.-smoothstep(.9,.92,side));
-      float heat=crackle*.31+fill*.49+lip+wave*.66+warn*.63;
+      float inner=1.-smoothstep(.005,.015,abs(side-.755));
+      float lock=1.-smoothstep(.016,.041,abs(side-(.97-.74*progress)));
+      float heat=crackle*.24+fill*.49+lip+wave*.66+warn*.63+.41*inner+.32*lock;
       vec3 color=mix(vec3(.63,.002,.023),vec3(1.,.008,.051),fill+.22*crackle);
-      color+=vec3(.68,.42,.25)*(lip+wave*.71+warn*.47)+crackle*vec3(.4,.078,.032);
+      color+=vec3(.68,.42,.25)*(lip+wave*.71+warn*.47+.38*lock)+crackle*vec3(.4,.078,.032);
       gl_FragColor=vec4(color,min(1.,.32+heat));
       #include <colorspace_fragment>
     }`,
@@ -457,7 +473,7 @@ export function energyColumn(r, a, b, color, radius, life) {
       float stripe=pow(max(0.,sin(v.x*62.83185+v.y*3.-age*11.)),5.);
       float front=1.-smoothstep(.0,.17,abs(v.y-age*1.54));
       float band=pow(.5+.5*cos(18.84956*v.x-31.41593*v.y+age*18.),6.);
-      float alpha=(.32+stripe*.4+.24*band+.45*front)*power*(1.-age*age)*smoothstep(2.,6.9,depth);
+      float alpha=(.237+.16*pow(.5+.5*sin(41.*v.y+age*21.),7.)+stripe*.4+.24*band+.45*front)*power*(1.-age*age)*smoothstep(2.,6.9,depth);
       gl_FragColor=vec4(mix(tint,vec3(1.),stripe*.56+front*.34),alpha);
       #include <colorspace_fragment>
     }`,
@@ -477,7 +493,7 @@ export function energyColumn(r, a, b, color, radius, life) {
 // Record both ends of the moving blade in world space. Age is measured in
 // simulation seconds, so the trail freezes on pause and fades after recovery.
 export function bladeTrail(r, attack, gun, tip, tint) {
-  const segments = 24
+  const segments = 40
   const geo = new T.PlaneGeometry(1, 1, 1, segments)
   const { position, uv } = geo.attributes
   geo.userData.baked = true
@@ -493,7 +509,8 @@ export function bladeTrail(r, attack, gun, tip, tint) {
     fragmentShader: `varying vec2 v;uniform vec3 color;
    void main(){
     float tip=1.-smoothstep(.0,.055,abs(v.x-.92));
-    float streaks=.19+.14*sin(34.*v.x)+.21*tip;
+    float fiber=1.-smoothstep(.003,.027,abs(v.x-.61-.07*sin(11.*v.y)));
+    float streaks=.14+.106*sin(34.*v.x)+.39*tip+.29*fiber;
     float a=(v.x*streaks+pow(v.x,3.)*.57)*v.y;
     gl_FragColor=vec4(mix(color,vec3(1.),tip),a);
     #include <colorspace_fragment>
@@ -651,7 +668,7 @@ export function contactFlash(r, e, scale) {
   r.scene.add(star)
   r.fx.push({
     o: star,
-    life: 0.145,
+    life: 0.172,
     update(f) {
       const stretch = cut ? 1.4 + 1.27 * Math.sin(f * Math.PI) : 1 + 0.28 * Math.sin(f * Math.PI)
       star.scale.set(scale * stretch * (1 - f * f), scale * (cut ? 0.56 : 1) * (1 - f) ** 2, 1)

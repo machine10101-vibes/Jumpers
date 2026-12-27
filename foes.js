@@ -42,6 +42,10 @@ export function beast(type, stage, elite) {
         0.088,
         0.075,
       )
+      for (let i = 0; i < 3; i++) {
+        const root = V(sign * (0.15 - i * 0.054), -0.143 + i * 0.013, 0.383 + i * 0.048)
+        rod(jaw, '#ffe9cb', root, root.clone().add(V(-0.115 * sign, 0.013, 0.009)), 0.044, 0.03, 4)
+      }
       bake(jaw)
     }
     for (let j = 0; j < 4; j++)
@@ -92,6 +96,16 @@ export function beast(type, stage, elite) {
           0.44,
         )
         rod(hip, d, a, V(s * 0.841, -0.66, 0.33 * i + 0.12), 0.129, 0.1)
+        cyl(hip, d, a.x + s * 0.114, a.y, a.z, 0.098, 0.057, 1, 10, 0, 0, Math.PI / 2)
+        cyl(hip, l, a.x + s * 0.145, a.y, a.z, 0.046, 0.011, 1, 8, 0, 0, Math.PI / 2)
+        rod(
+          hip,
+          '#c49c72',
+          V(s * 0.77, -0.372, 0.295 * i + 0.117),
+          V(s * 0.842, -0.619, 0.327 * i + 0.135),
+          0.04,
+          0.35,
+        )
         bake(hip)
         p.userData.legs.push(hip)
       }
@@ -108,6 +122,9 @@ export function beast(type, stage, elite) {
       for (let i = 0; i < 3; i++) {
         const end = V(side * (0.672 - i * 0.081), 0.428 - 0.383 * i, -0.48)
         rod(vane, c, V(), end, 0.159, 0.045, 5)
+        const spur = end.clone().add(V(-side * 0.127, 0.122, -0.13))
+        rod(vane, '#5c345d', V(0, 0.104, 0), spur, 0.085, 0.025, 4)
+        rod(vane, l, spur, end, 0.023, 0.34, 5)
         rod(vane, fire, V(side * 0.11, 0.038, 0.127), end, 0.039, 0.21, 5)
       }
       bake(vane)
@@ -155,6 +172,22 @@ export function beast(type, stage, elite) {
       cyl(arm, d, 0, 0.15, 0.24, 0.273, 1.35, 1, 12, 1.09)
       cyl(arm, c, 0, 0.368, 0.65, 0.291, 0.191, 1, 12, 1.09)
       cyl(arm, l, 0, 0.477, 0.872, 0.162, 0.094, 1, 12, 1.09)
+      for (let j = 0; j < 3; j++) {
+        cyl(
+          arm,
+          j === 1 ? fire : '#a9b6dd',
+          0,
+          0.293 - j * 0.064,
+          0.513 - j * 0.122,
+          0.282,
+          0.032,
+          1,
+          16,
+          1.09,
+        )
+      }
+      hoop(arm, '#c9cdf5', 0, 0.465, 0.849, 0.211, 0.136, 1.09 - Math.PI / 2)
+      cyl(arm, fire, 0, 0.501, 0.92, 0.104, 0.022, 1, 16, 1.09)
       p.userData.arms.push(bake(arm))
     }
   } else {
@@ -238,6 +271,22 @@ export function beast(type, stage, elite) {
           0,
         )
       }
+      for (const y of [-1.102, -0.593])
+        hoop(arm, '#e2b372', s * 0.534, y, 0.245, 0.41, 0.054, Math.PI / 2)
+      for (let k = 0; k < 3; k++)
+        plate(
+          arm,
+          k === 1 ? l : d,
+          s * (0.214 + k * 0.087),
+          0.334 - k * 0.141,
+          0.491,
+          0.391,
+          0.049,
+          0.061,
+          0,
+          0.08 * s,
+          -s * 0.321,
+        )
       cyl(arm, d, s * 0.534, -1.201, 0.245, 0.394, 0.118, 1, 12)
       cyl(arm, fire, s * 0.534, -1.267, 0.245, 0.378, 0.038, 1, 12)
       orb(arm, c, s * 0.534, -0.88, 0.245, 0.36, 0.63, 0.391)
@@ -358,6 +407,101 @@ export function beast(type, stage, elite) {
         )
       }
     }
+    // Keep crown ornaments on the moving mantle and the lens on the torso.
+    const gem = ['#b0eb71', '#62eaff', '#d1ffff', '#fc93ff', '#ffe780', '#bfadff'][stage]
+    for (let sign of sides)
+      for (let j = 0; j < 4; j++) {
+        const x = sign * (1.04 + 0.31 * j),
+          y = 0.58 - 0.127 * j
+        if (stage === 0) {
+          rock(mantle, gem, x, y + 0.344, 0.415, 0.166, 0.505, 0.112, 0.66, 0, -sign * 0.814)
+          rod(
+            mantle,
+            '#547442',
+            V(x, y + 0.061, 0.267),
+            V(x + 0.359 * sign, y + 0.648, 0.589),
+            0.042,
+            0.12,
+          )
+        } else if (stage === 1) {
+          plate(
+            mantle,
+            '#bebad3',
+            sign * (1.48 - 0.144 * j),
+            0.312 + 0.33 * j,
+            0.198,
+            0.243,
+            0.255,
+            0.399,
+            0,
+            0,
+            sign * 0.32,
+          )
+          box(
+            mantle,
+            '!' + gem,
+            sign * (1.48 - 0.144 * j),
+            0.312 + 0.33 * j,
+            0.41,
+            0.175,
+            0.043,
+            0.04,
+          )
+        } else if (stage === 2) {
+          rock(mantle, gem, x, 0.792 + 0.123 * j, -0.06, 0.202, 0.729, 0.176, 0, 0, -sign * 0.414)
+          rock(
+            mantle,
+            '!#87d7ff',
+            x,
+            0.782 + 0.123 * j,
+            0.094,
+            0.051,
+            0.476,
+            0.051,
+            0,
+            0,
+            -sign * 0.414,
+          )
+        } else if (stage === 3) {
+          const v = V(x, y - 0.38, 0.659),
+            tip = V(x + sign * 0.247, y - 1.57 + 0.219 * j, 0.553)
+          rod(mantle, d, v, tip, 0.107, 0.37)
+          rod(mantle, '!' + gem, v.clone().add(V(0, 0, 0.098)), tip, 0.022)
+          orb(mantle, '!' + gem, ...tip.toArray(), 0.074, 0.122, 0.074)
+        } else {
+          const a = sign * (0.223 + j * 0.382)
+          const tip = V(2.13 * sin(a), 0.402 + 2.13 * cos(a), -0.66)
+          if (stage === 4)
+            rod(
+              mantle,
+              gem,
+              tip,
+              tip.clone().add(V(0.604 * sin(a + 0.37), 0.604 * cos(a + 0.37), 0.199)),
+              0.152,
+              0.011,
+              5,
+            )
+          else hoop(mantle, gem, ...tip.toArray(), 0.197, 0.127)
+        }
+      }
+    hoop(p, d, 0, 0.24, 0.819, 0.346, 0.111)
+    hoop(p, '!' + gem, 0, 0.24, 0.853, 0.312, 0.033)
+    for (let j = 0; j < 10; j++) {
+      const a = (tau * j) / 10
+      box(
+        p,
+        gem,
+        0.397 * sin(a),
+        0.24 + 0.397 * cos(a),
+        0.829,
+        0.081,
+        0.102,
+        0.049,
+        0,
+        0,
+        -a - 0.39,
+      )
+    }
     bake(mantle)
     // A concentric iris and alternating teeth frame the attack source.
     const energy = stage === 1 || stage === 2 ? '!#4befff' : fire
@@ -413,6 +557,75 @@ export function beast(type, stage, elite) {
         )
       }
   }
+  if (type === 0)
+    for (let s of sides)
+      for (let i = 0; i < 3; i++) {
+        rock(p, d, s * 0.558, 0.654, 0.493 - i * 0.431, 0.066, 0.039, 0.142, 0, 0, -0.41 * s)
+        rock(p, l, s * 0.558, 0.689, 0.507 - i * 0.431, 0.024, 0.023, 0.071, 0, 0, -0.41 * s)
+      }
+  if (type === 1) {
+    hoop(p, '#ffc387', 0, 0, 0.55, 0.233, 0.108)
+    for (let j = 0; j < 8; j++)
+      box(
+        p,
+        c,
+        0.341 * sin((j * tau) / 8),
+        0.341 * cos((j * tau) / 8),
+        0.568,
+        0.072,
+        0.102,
+        0.048,
+        0,
+        0,
+        (-j * tau) / 8,
+      )
+  }
+  if (type === 2)
+    for (let s of sides)
+      for (let j = 0; j < 3; j++)
+        box(
+          p,
+          j === 1 ? l : '#939bcc',
+          s * 0.524,
+          -0.143 - 0.093 * j,
+          0.489,
+          0.119,
+          0.034,
+          0.087,
+          0,
+          0,
+          s * 0.314,
+        )
+  if (elite)
+    for (let s of sides) {
+      const y = type === 2 ? 0.475 : 0.543
+      if (elite === 1) {
+        rod(p, '#771c36', V(s * 0.233, y, -0.078), V(s * 0.543, y + 0.241, -0.219), 0.156, 0.64, 6)
+        rod(
+          p,
+          '!#ff7937',
+          V(s * 0.543, y + 0.241, -0.219),
+          V(s * 0.604, y + 0.645, -0.33),
+          0.098,
+          0.021,
+          6,
+        )
+      } else
+        for (let j = 0; j < 3; j++)
+          rock(
+            p,
+            j === 1 ? l : '#81ddff',
+            s * (0.213 + 0.149 * j),
+            y + 0.144,
+            -0.247,
+            0.102,
+            0.548 - 0.084 * j,
+            0.128,
+            -0.319,
+            0,
+            -s * (0.23 + 0.176 * j),
+          )
+    }
   if (elite || type === 1 || boss)
     glow(p, elite === 2 || (boss && stage === 1) ? '#26beff' : '#ff4632', 0, 0.1, 0.746, 2.7)
   bake(p)

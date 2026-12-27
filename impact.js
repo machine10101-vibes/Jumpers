@@ -32,7 +32,9 @@ function flash(m, root, shade) {
           '#include <opaque_fragment>',
           `
           float hitRim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-          outgoingLight+=totalEmissiveRadiance*(.25+5.*smoothstep(.23,.86,hitRim));
+          float hotEdge=1.-smoothstep(.02,.13,abs(hitRim-.64));
+          float impactSheen=.5+.5*sin(vViewPosition.y*25.+9.*hitRim);
+          outgoingLight+=totalEmissiveRadiance*(.16+3.6*smoothstep(.24,.92,hitRim)+hotEdge*(1.4+1.1*impactSheen));
           #include <opaque_fragment>`,
         )
       }
@@ -163,6 +165,8 @@ export function animateEnemy(r, e, t, dt, travel) {
   // Transfer weight through the launch and let the extremities settle last.
   const spring = pulse(time + 0.122, 0.089, 0.263)
   const settle = pulse(time - 0.075, 0.094, 0.265)
+  const flutter = Math.sin(time * 37) * pulse(time, 0.061, 0.32)
+  const stagger = stress - 0.52 * rebound
   const rise = slam
     ? 1.13 * wind - 1.57 * strike
     : bite
@@ -214,19 +218,31 @@ export function animateEnemy(r, e, t, dt, travel) {
       leg.rotation.y =
         side * (0.39 * Math.cos(phase) * step + 0.14 * wind - 0.32 * spring + 0.14 * settle)
       leg.rotation.z =
-        side * (0.46 * Math.max(0, Math.sin(phase)) * step + 0.22 * wind + 0.29 * stress)
+        side *
+        (0.17 * stagger +
+          0.09 * flutter +
+          0.46 * Math.max(0, Math.sin(phase)) * step +
+          0.22 * wind +
+          0.29 * stress)
       leg.rotation.x = (i % 3 === 2 ? -1.09 * wind + 0.33 * strike : 0.18 * wind) + 0.24 * stun
     })
   }
   v.userData.jaws?.forEach((jaw, j) => {
     const side = j ? 1 : -1
     jaw.rotation.y = side * (0.86 * wind - 0.17 * strike + 0.34 * stress + 0.25 * settle)
-    jaw.rotation.x = -0.12 * wind + 0.23 * recoil
+    jaw.rotation.x = -0.16 * wind + 0.28 * recoil + 0.082 * flutter + 0.14 * stagger
+    jaw.rotation.z = side * (0.12 * spring - 0.19 * settle)
   })
   vanes?.forEach((wing, j) => {
     const side = j ? 1 : -1
     wing.rotation.x = -0.38 * wind + 0.56 * recoil - 0.19 * rebound - 0.31 * settle
-    wing.rotation.y = side * (0.37 * Math.sin(t * 9) + 0.84 * wind - 0.82 * strike)
+    wing.rotation.y =
+      side *
+      (0.37 * Math.sin(t * 9) +
+        0.066 * Math.sin(t * 18) +
+        0.12 * flutter +
+        0.84 * wind -
+        0.82 * strike)
     wing.rotation.z = side * (0.15 + 0.18 * Math.cos(t * 5) + 0.66 * wind - 0.38 * stress)
   })
   arms?.forEach((arm, j) => {
@@ -244,7 +260,7 @@ export function animateEnemy(r, e, t, dt, travel) {
     if (mortar) {
       const launch = c ? pulse(c.elapsed - c.wind, 0.05, 0.39) : 0
       arm.rotation.x = -0.64 * wind - (j === e.attacks % 2 ? 0.49 : 0.06) * launch + 0.19 * stress
-      arm.rotation.z = side * (0.23 * wind + 0.15 * stress)
+      arm.rotation.z = side * (0.23 * wind + 0.19 * stagger - 0.074 * settle)
       return
     }
     const lift = slam ? 2.72 : fan ? 1.31 : 1.47
@@ -253,7 +269,9 @@ export function animateEnemy(r, e, t, dt, travel) {
       -(lift * wind + release * strike) -
       0.42 * recoil +
       (slam ? 0.47 : 0.21) * settle +
-      0.17 * Math.cos(t * 3 + j) * (1 - loaded) +
+      0.19 * Math.cos(t * 3 + j) +
+      0.117 * flutter -
+      0.157 * rebound * (1 - loaded) +
       stress * 0.36
     arm.rotation.z =
       side * ((fan ? 1.22 : 0.49) * wind + (fan ? -0.18 : 0.12) * strike + 0.28 * stress)
@@ -263,6 +281,7 @@ export function animateEnemy(r, e, t, dt, travel) {
       (r.stage >= 4 ? t * 0.34 : Math.sin(t * 3.4) * 0.086) +
       (fan ? 0.54 : 0.21) * wind -
       0.17 * recoil
+    mantle.rotation.x = 0.21 * stagger - 0.16 * recoil + 0.078 * settle
     mantle.position.y = 0.64 + 0.121 * Math.cos(t * 3) + wind * 0.134
     mantle.scale.setScalar(1 + wind * 0.105 - recoil * 0.076)
   }
@@ -293,6 +312,10 @@ export function fall(r, e) {
         rot.z - 2.42 * h.x * tumble,
       )
       v.scale.copy(scale).multiplyScalar(1 - ease((f - 0.44) / 0.55))
+      const fold = pulse(f, 0.32, 0.82)
+      v.scale.y *= 1 - 0.19 * fold
+      v.scale.x *= 1 + 0.09 * fold
+      if (v.userData.mantle) v.userData.mantle.rotation.x = 0.72 * fold
     },
   })
 }

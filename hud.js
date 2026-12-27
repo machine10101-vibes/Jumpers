@@ -197,8 +197,9 @@ export function draw(r) {
   function text(x, y, str, col, size = 15) {
     c.textAlign = 'center'
     c.font = '700 ' + size * s + 'px "Barlow Condensed",sans-serif'
-    c.lineWidth = 3 * s
-    c.strokeStyle = '#10152bcd'
+    c.lineJoin='round'
+    c.lineWidth = 3.6 * s
+    c.strokeStyle = '#071026ef'
     c.strokeText(str, x, y)
     c.fillStyle = col
     c.fillText(str, x, y)
@@ -255,7 +256,7 @@ export function draw(r) {
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
       const drift = n.lane * (22 + 34 * Math.sqrt(1 - n.life / 0.72))
       const label = (n.crit ? 'CRIT ' : '') + n.dmg + (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
-      text(q[0] + drift * s, q[1] - (n.crit ? 39 : 17) * s, label,
+      text(q[0] + drift * s, q[1] - ((n.crit ? 39 : 17)+7*Math.sin(pop*Math.PI)) * s, label,
         n.crit ? '#ffdd55' : 'white', (n.crit ? 22 : 18) * (1 + 0.32 * pop ** 2))
       c.globalAlpha = 1
     }
@@ -280,9 +281,12 @@ export function draw(r) {
   c.lineWidth = 2 * s
   c.strokeStyle = r.target ? '#ffb643' : 'white'
   c.shadowColor = '#081024'
-  c.shadowBlur = 3
+  c.shadowBlur = 3*s
   c.beginPath()
-  c.arc(x, y, 7 * s, 0, tau)
+  c.lineCap='round'
+  c.arc(x, y, 6.4 * s, 0, tau)
+  c.fillStyle=r.target?'#ffe690':'#defcff'
+  c.fillRect(x-s,y-s,2*s,2*s)
   for (let j = 0; j < 4; j++) {
     let a = (tau * j) / 4
     c.moveTo(x + Math.cos(a) * 11 * s, y + Math.sin(a) * 11 * s)
@@ -296,6 +300,16 @@ export function draw(r) {
     c.globalAlpha = 1 - f * f
     c.strokeStyle = rank === 3 ? '#ff6652' : rank === 2 ? '#ffdd55' : '#ffffff'
     c.lineWidth = (rank === 1 ? 1.9 : 3) * s
+    if(rank>1){
+      c.beginPath()
+      for(let k=0;k<4;k++){
+        const a=k*tau/4
+        const radius=(14+13*Math.sqrt(f))*s
+        c.moveTo(x+Math.cos(a-.17)*radius,y+Math.sin(a-.17)*radius)
+        c.arc(x,y,radius,a-.17,a+.17)
+      }
+      c.stroke()
+    }
     const inner = (9 + 6 * f) * s
     const outer = inner + (rank === 1 ? 4 : 8) * s
     c.beginPath()
