@@ -36,6 +36,14 @@ export class Run {
     this.gold = 0
     this.level = 1
     this.kills = 0
+    this.streak = 0
+    this.streakTimer = 0
+    this.perfectDodges = 0
+    this.totalDamage = 0
+    this.lastPerfect = -99
+    this.impactPulse = 0
+    this.cameraJolt = 0
+    this.lastCrit = false
     this.xp = 0
     this.inv = Array(10).fill(0)
     this.hp = this.max
@@ -115,6 +123,11 @@ export class Run {
     this.slow = 0
     this.burn = 0
     this.flash = 0
+    this.impactPulse = 0
+    this.cameraJolt = 0
+    this.lastCrit = false
+    this.streak = 0
+    this.streakTimer = 0
     this.immune = 1
     this.droneCD = 0
     this.boss = null
@@ -262,7 +275,15 @@ export class Run {
       gear[this.activeGear][0] +
       ' — ' +
       gear[this.activeGear][1] +
-      '</p>' +
+      '</p><p>Run score · ' +
+      this.kills +
+      ' kills · ' +
+      this.totalDamage.toLocaleString() +
+      ' damage · ' +
+      this.streak +
+      '× momentum · ' +
+      this.perfectDodges +
+      ' perfect evades</p>' +
       this.inv
         .map((n, i) => (n ? '<p>' + n + ' × ' + items[i][0] + ' — ' + items[i][1] + '</p>' : ''))
         .join('')
@@ -495,6 +516,10 @@ export class Run {
       rand() < 0.05 + 0.1 * this.inv[2] ||
       (this.id === 2 && (this.stealth > 0 || e.face.dot(this.p.clone().sub(e.p)) < 0))
     let dmg = Math.round(base * this.amp * (crit ? 2 : 1))
+    this.totalDamage += dmg
+    this.impactPulse = Math.max(this.impactPulse, crit ? 0.52 : 0.24)
+    this.cameraJolt = Math.max(this.cameraJolt, Math.min(0.12, 0.018 + dmg / 3600))
+    this.lastCrit = crit
     e.hp -= dmg
     impact(this, e, dmg, crit, source)
     this.numbers.push({
@@ -506,7 +531,15 @@ export class Run {
     if (e.hp <= 0) {
       this.puff(e.p, e.boss ? '!#ff6735' : '!#ffd475')
       this.kills++
+      this.streak = this.streakTimer > 0 ? this.streak + 1 : 1
+      this.streakTimer = 5.5
       this.gold += (e.boss ? 49 : e.elite ? 19 : 8) * (this.mods[1] ? 2 : 1)
+      if (this.streak % 5 === 0) {
+        const bounty = this.streak + 1
+        this.gold += bounty
+        this.say('Momentum bounty +$' + bounty)
+        this.tone(720, 0.2, 0.05, 'triangle', 1180)
+      } else if (this.streak >= 3) this.say(this.streak + ' kill momentum')
       this.xp += e.boss ? 45 : 12
       this.hp = Math.min(this.max, this.hp + this.inv[6] * 4)
       while (this.xp >= this.need) {
@@ -544,11 +577,28 @@ export class Run {
     return 45 + this.level * 11
   }
   harm(amount, elite = 0, source = null) {
-    if (this.immune > 0 || this.done) return
+    if (this.done) return
+    if (this.immune > 0) {
+      const activeDodge = this.dash > 0 || this.stealth > 0 || (this.id === 7 && this.guard.visible)
+      if (activeDodge && this.t - this.lastPerfect > 0.34) {
+        this.lastPerfect = this.t
+        this.perfectDodges++
+        this.impactPulse = Math.max(this.impactPulse, 0.42)
+        this.lastCrit = false
+        this.say('Perfect evade')
+        this.tone(690, 0.12, 0.04, 'triangle', 1240)
+        sparks(this, this.p.clone().add(V(0, 1.3, 0)), '!#7ff8ff', 0.72)
+      }
+      return
+    }
+    if (this.streak > 2) this.say('Momentum broken')
+    this.streak = 0
+    this.streakTimer = 0
     const loss = (amount * this.stats.power) / (1 + 0.2 * this.inv[8])
     this.hp -= loss
     hurt(this, source, loss)
     this.flash = 0.31
+    this.cameraJolt = Math.max(this.cameraJolt, Math.min(0.16, 0.035 + loss / this.max * 0.18))
     this.lastHit = this.t
     this.immune = 0.36
     if (elite === 1) this.burn = 2.4
@@ -962,6 +1012,13 @@ export class Run {
     cp.y = Math.max(cp.y, this.ground(cp.x, cp.z) + 0.56)
     this.cam.lookAt(cp.clone().add(view))
     this.cam.updateMatrixWorld()
+    if (this.cameraJolt > 0) {
+      const kick = this.cameraJolt * (0.45 + 0.55 * Math.sin(this.t * 41) ** 2)
+      this.cam.position.x += Math.sin(this.t * 53) * kick
+      this.cam.position.y += Math.cos(this.t * 47) * kick * 0.7
+      this.cam.lookAt(cp.clone().add(view))
+      this.cam.updateMatrixWorld()
+    }
     this.aim()
   }
   step(dt) {
@@ -981,8 +1038,15 @@ export class Run {
       'reserve',
       'droneCD',
       'spawnIn',
+      'streakTimer',
+      'impactPulse',
+      'cameraJolt',
     ])
       this[key] -= dt
+    this.streakTimer = Math.max(0, this.streakTimer)
+    this.impactPulse = Math.max(0, this.impactPulse)
+    this.cameraJolt = Math.max(0, this.cameraJolt)
+    if (this.streakTimer <= 0) this.streak = 0
     if (this.burn > 0) this.hp -= dt * 4
     if (this.hp <= 0) return this.end(false)
     if (this.t - this.lastHit > 4) this.hp = Math.min(this.max, this.hp + dt * this.max * 0.022)

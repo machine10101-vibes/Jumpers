@@ -659,3 +659,30 @@ test('changing input labels keeps the current combat buttons and cooldown displa
   assert.equal(r.labels[3], skill)
   assert.equal(skill.textContent, '8')
 })
+
+test('kill momentum rewards an uninterrupted chain and expires cleanly', () => {
+  const r = game()
+  r.spawnIn = 999
+  for (let i = 0; i < 5; i++) {
+    const e = r.spawn(0, r.p.x + 4 + i, r.p.z - 4)
+    e.hp = e.max = 1
+    r.hit(e, 1e6)
+  }
+  assert.equal(r.kills, 5)
+  assert.equal(r.streak, 5)
+  assert.equal(r.streakTimer, 5.5)
+  assert.ok(r.gold > 40)
+  advance(r, 5.7)
+  assert.equal(r.streak, 0)
+})
+
+test('active dodge reports a perfect evade without changing health', () => {
+  const r = game(7)
+  const hp = r.hp
+  r.immune = 1
+  r.dash = 0.5
+  r.harm(80, 0, r.p.clone().add(new T.Vector3(4, 0, 0)))
+  assert.equal(r.hp, hp)
+  assert.equal(r.perfectDodges, 1)
+  assert.ok(r.impactPulse > 0)
+})

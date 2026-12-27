@@ -92,6 +92,14 @@ export function draw(r) {
         )
         .join(''),
   )
+  const combatLabel = r.flash > 0
+    ? '<b class="danger">DANGER</b><span>Incoming hit</span>'
+    : r.cast && !r.cast.released
+      ? '<b class="aiming">AIMING</b><span>Release locked at the reticle</span>'
+      : r.streak > 1
+        ? '<b class="momentum">' + r.streak + '× MOMENTUM</b><span>' + Math.ceil(r.streakTimer) + 's chain window</span>'
+        : '<b class="ready">READY</b><span>Build a kill chain</span>'
+  html('combat-state', combatLabel)
   $('boss').hidden = !boss || boss.hp <= 0
   if (boss)
     html(
@@ -156,6 +164,9 @@ export function draw(r) {
   r.labels.forEach((el, i) => {
     let str = r.cd[i] > 0.22 ? String(Math.ceil(r.cd[i])) : ''
     if (str !== el.textContent) el.textContent = str
+    const button = el.parentElement
+    button?.classList?.toggle('cooling', r.cd[i] > 0.22)
+    button?.classList?.toggle('ready', r.cd[i] <= 0.22)
   })
   c.clearRect(0, 0, w, h)
   function project(point, y = 0) {
@@ -217,7 +228,7 @@ export function draw(r) {
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
-      text(...q, n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
+      text(...q, n.crit ? 'CRIT ' + n.dmg : n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
       c.globalAlpha = 1
     }
   }
@@ -257,6 +268,15 @@ export function draw(r) {
     c.beginPath()
     c.arc(x, y, 21 * s, -tau * 0.25, tau * (0.03 + 0.97 * f - 0.25))
     c.stroke()
+  }
+  if (r.impactPulse > 0) {
+    c.strokeStyle = r.lastCrit ? '#ffe47a' : '#7ff8ff'
+    c.lineWidth = 2.5 * s
+    c.globalAlpha = Math.min(1, r.impactPulse * 3)
+    c.beginPath()
+    c.arc(x, y, (19 + (0.42 - r.impactPulse) * 30) * s, 0, tau)
+    c.stroke()
+    c.globalAlpha = 1
   }
   if (r.target?.hp > 0) {
     const q = project(r.target.p)
