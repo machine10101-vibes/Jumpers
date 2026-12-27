@@ -593,3 +593,51 @@ footer {
     transition: none !important;
   }
 }
+
+#copyUrl,
+#archive,
+.zipChoices a {
+  display: block;
+  text-align: center;
+  width: 100%;
+  font: 700 17px var(--type);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 13px 8px;
+  border-radius: 3px;
+  border: 1px solid #ff935d85;
+  color: #ffac80;
+  background: #ff723610;
+}
+#copyUrl {
+  background: var(--hot);
+  color: #0c101a;
+}
+#copyUrl:hover {
+  background: #ff9562;
+}
+#archive {
+  margin-top: 10px;
+}
+#archive:hover,
+.zipChoices a:hover {
+  background: #ff723626;
+}
+.zipChoices {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 22px;
+}
+#manualUrl[hidden] {
+  display: none;
+}
+#downloadNote {
+  font-size: 14px;
+  color: #8feada;
+}
+#getFile .pilotTip {
+  margin-bottom: 0;
+}
+#downloadNote:not(:empty) {
+  margin-top: 10px;
+}

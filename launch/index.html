@@ -136,6 +136,12 @@
       <button class="pilotX" aria-label="Close">×</button>
       <div class="pilotEyebrow">JUMPERS &nbsp; / &nbsp; GET STARTED</div>
       <h2>Install guide</h2>
+      <strong>Download missing?</strong>
+      <p>Open this page in your browser or download a ZIP and extract the app.</p>
+      <div class="zipChoices">
+        <a href="./Jumpers-Android.zip" download>Android ZIP</a>
+        <a href="./Jumpers-Windows.zip" download>Windows ZIP</a>
+      </div>
       <strong>Windows 10 or 11 · x64</strong>
       <p>
         Save and run Jumpers.exe. It uses Microsoft Edge WebView2 and offers the Microsoft download
@@ -156,6 +162,19 @@
         removes them.
       </p>
       <a href="./SHA256SUMS.txt" class="hash">View download checksums ↗</a>
+    </dialog>
+    <dialog id="getFile" class="pilotLogin" aria-labelledby="fileName">
+      <button class="pilotX" aria-label="Close">×</button>
+      <div class="pilotEyebrow">JUMPERS &nbsp; / &nbsp; DOWNLOAD</div>
+      <h2 id="fileName"></h2>
+      <p id="checkDownloads"></p>
+      <strong>No file in Downloads?</strong>
+      <p id="browserHelp"></p>
+      <button type="button" id="copyUrl">Copy direct link</button>
+      <input type="text" id="manualUrl" aria-label="Direct download link" readonly hidden />
+      <a id="archive" download></a>
+      <p class="pilotTip" id="unzipHelp"></p>
+      <div id="downloadNote" role="status"></div>
     </dialog>
     <script>
       /*APP*/

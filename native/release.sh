@@ -6,4 +6,4 @@ node native/pack.mjs "$1"
 bash native/android/build.sh
 bash native/windows/build.sh
 node launch/build.mjs
-(cd dist/download && sha256sum Jumpers.exe Jumpers.apk >SHA256SUMS.txt)
+bash native/downloads.sh

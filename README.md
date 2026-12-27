@@ -123,10 +123,10 @@ Both launchers start with a self-contained game. They check the release manifest
 
 ## Rebuilding both launchers
 
-Use Linux with Bash, zip, sha256sum, Java 17+, Android SDK Platform 35, Build Tools 35, Zig 0.13.0 and the extracted Microsoft.Web.WebView2 1.0.2903.40 NuGet SDK. Set these variables as absolute paths.
+Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, Build Tools 35, Zig 0.13.0 and the extracted Microsoft.Web.WebView2 1.0.2903.40 NuGet SDK. Set these variables as absolute paths.
 
 - ANDROID_JAR points to android.jar. BUILD_TOOLS points to the directory containing aapt2, d8, zipalign and apksigner. Optionally set ECJ_JAR to the Eclipse compiler jar to use it in place of javac.
 - ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
 - Set JUMPERS_KEYS privately as described above.
 
-Run `npm run release -- 3` with a fresh build number. In addition to the three game files, publish only download/index.html, download/Jumpers.apk, download/Jumpers.exe and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, regenerate checksums after signing. Test fresh installation, offline startup, login and upgrades on both platforms.
+Run `npm run release -- 3` with a fresh build number. In addition to the three game files, publish only download/index.html, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
