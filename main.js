@@ -24,7 +24,7 @@ const renderer = createRenderer()
 const finishFrame = lens(renderer)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
-const cam = new T.PerspectiveCamera(36, 1, 0.05, 360)
+const cam = new T.PerspectiveCamera(36, 1, 0.05, 680)
 // Touchscreen laptops can have a fine pointer and a physical keyboard.
 let touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
 document.body.classList.toggle('touch', touch)

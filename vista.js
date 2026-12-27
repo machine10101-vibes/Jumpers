@@ -145,9 +145,10 @@ export function horizon(scene, stage, h, soil, leaf, stone, trunk) {
     [9, 53, 10, 14],
     [-30, 46, 8, 8],
   ]) {
-    x *= 1.8
-    z *= 1.8
-    y += 5
+    const scale = (LIMIT + r + 8) / Math.max(Math.abs(x), Math.abs(z))
+    x *= scale
+    z *= scale
+    y += 13
     cliff(x, z, r, y, 38)
     for (let j = 0; j < 5; j++) {
       let xx = x + (rand() - 0.5) * r,
@@ -231,20 +232,21 @@ export function skyMaterial(stage, sky, haze, tick) {
  }`,
   })
 }
-export function floorMaterial(stage) {
+export function floorMaterial(stage, tick) {
   const mat = new T.MeshLambertMaterial({ vertexColors: true })
   mat.userData.temp = true
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.biome = { value: stage }
+    shader.uniforms.season = tick
     shader.vertexShader =
-      'varying vec3 terrain;\n' +
+      'varying vec3 terrain; varying float upness;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nterrain=position;',
+        '#include <begin_vertex>\nterrain=position;upness=abs(normal.y);',
       )
     shader.fragmentShader =
       noise +
-      'varying vec3 terrain;uniform float biome;\n' +
+      'varying vec3 terrain;varying float upness;uniform float biome,season;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -278,7 +280,7 @@ export function floorMaterial(stage) {
    diffuseColor.rgb*=(.42+.63*smoothstep(.021,.068,joint))*(.74+.29*k+.24*n);
    vec2 p=abs(q);
    float oct=max(max(p.x,p.y),.7071*(p.x+p.y));
-   float track=min(abs(oct-29.),abs(oct-55.));
+   float track=biome==3.?min(abs(oct-41.),min(abs(oct-70.),abs(oct-111.))):abs(length(p)-49.);
    float line=min(track,abs(track-1.3));
    float ticks=step(.76,fract((p.x+p.y*.59)*.31))*step(track,1.25);
    float intensity=1.-smoothstep(.06,.17,line)+.48*exp(-2.*line)+.62*ticks;
@@ -298,8 +300,7 @@ export function floorMaterial(stage) {
    if(biome==2.)glow+=vec3(.65,.84,.96)*smoothstep(.96,1.,wash(q*6.));
  }
  // Rock strata on steeper inclines, brighter caps and cooler low ground.
- vec3 nWorld=normalize(cross(dFdx(terrain),dFdy(terrain)));
- float grade=1.-abs(nWorld.y);
+ float grade=1.-upness;
  float bank=smoothstep(.067,.206,grade+.067*(n-.5));
  float shelf=smoothstep(.18,.28,fract((terrain.y+.67*n)*.53));
  vec3 cliff=biome<.5?vec3(.099,.175,.152):biome<1.5?vec3(.39,.086,.051)
@@ -307,7 +308,41 @@ export function floorMaterial(stage) {
     :biome<4.5?vec3(.182,.052,.197):vec3(.026,.06,.153);
  diffuseColor.rgb*=mix(vec3(.57,.72,.88),vec3(1.1,1.04,.97),smoothstep(-5.,9.,terrain.y));
  diffuseColor.rgb=mix(diffuseColor.rgb,cliff*(.48+.81*n+.29*shelf),bank*.85);
- if(biome==2.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.89,1.),smoothstep(7.,13.,terrain.y+2.*n)*(1.-bank));
+ if(biome==2.)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.697,.87)*(.68+.53*n),smoothstep(7.,13.,terrain.y+2.*n)*(1.-bank));
+ // Biome-specific surfaces follow the playable elevations.
+ if(biome==0.){
+   float water=1.-smoothstep(-4.95,-4.1,terrain.y+.44*n);
+   float foam=1.-smoothstep(.06,.43,abs(terrain.y+4.41+.42*n));
+   float glint=wash(vec2(q.x*1.6,q.y*.61-season*.91)+n*2.);
+   diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.005,.23,.27),vec3(.029,.65,.6),glint),water);
+   glow+=water*vec3(.04,.15,.18)+vec3(.48,.85,.77)*(foam*.72+water*smoothstep(.73,.97,glint));
+ }else if(biome==1.){
+   float band=sin(terrain.y*2.+n*.92)+.55*sin(terrain.y*5.3);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.59,.116,.045)*(.93+.18*band+.35*n),bank);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.96,.72,.46)*(.74+.44*n),1.-smoothstep(-10.,-7.,terrain.y+n));
+ }else if(biome==2.){
+   float ice=(1.-smoothstep(-4.3,-2.5,terrain.y+n))*(1.-bank);
+   float crack=abs(wash(q*.22+.18*n)-.5);
+   vec3 frozen=mix(vec3(.015,.106,.205),vec3(.16,.57,.79),n);
+   diffuseColor.rgb=mix(diffuseColor.rgb,frozen,ice);
+   glow+=vec3(.22,.68,.89)*ice*(.24+.72*(1.-smoothstep(.002,.014,crack))+.16*wash(q*.09));
+ }else if(biome==3.){
+   float conduit=min(abs(q.x),abs(q.y));
+   float hot=(1.-smoothstep(1.8,2.2,conduit))*(1.-smoothstep(0.,3.,terrain.y));
+   glow+=vec3(1.,.21,.012)*hot*(.48+.57*wash(q*.24+season*.44)+.34*sin(q.x+q.y+season*3.));
+ }else if(biome==4.){
+   float a=6.*atan(q.y,q.x+.0001)+length(q)*.054;
+   float vein=abs(cos(a)+.75+.18*(n-.5));
+   float lights=smoothstep(.77,.97,wash(q*3.1))*(1.-smoothstep(.55,1.9,fwidth(q.x+q.y)));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.098,.39)*(.56+n),smoothstep(-1.,10.,terrain.y)*(1.-bank));
+   glow+=vec3(.86,.22,.38)*(1.-smoothstep(.01,.066,vein))*(.62+.32*sin(.27*length(q)-season*1.7));
+   glow+=vec3(.82,.29,.58)*lights;
+ }else{
+   float ash=wash(q*.067)*.44+.56*n;
+   float rim=smoothstep(-1.,11.,terrain.y+4.*ash);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.28,.34,.52)*(.46+ash),.76*rim);
+   glow+=vec3(.032,.096,.21)*(1.-smoothstep(-11.,-3.,terrain.y+n));
+ }
  float border=${LIMIT.toFixed(5)}-max(abs(q.x),abs(q.y));
  float perimeter=(1.-smoothstep(.025,.13,abs(border)))*.85+
    (1.-smoothstep(.065,.15,abs(border-.54)))*step(.44,fract((q.x+q.y)*.44));

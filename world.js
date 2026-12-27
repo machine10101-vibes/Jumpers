@@ -140,7 +140,7 @@ export const regions = [
 export function landscape(scene, i) {
   let [, sky, haze, fog, soil, leaf, stone, trunk] = regions[i],
     h = (x, z) => height(x, z, i)
-  scene.fog = new T.FogExp2(fog, [0.0064, 0.0085, 0.01, 0.0075, 0.009, 0.007][i])
+  scene.fog = new T.FogExp2(fog, [0.0046, 0.0051, 0.0057, 0.0047, 0.0054, 0.0041][i])
   const night = i === 3 || i === 5
   const key = light(
     scene,
@@ -154,43 +154,44 @@ export function landscape(scene, i) {
   fill.position.set(3, 2, 5)
   fill.intensity = night ? 0.86 : 0.51
   key.castShadow = true
-  key.position.set(-81, 97, -41)
+  key.position.set(-168, 206, -84)
   key.shadow.mapSize.set(2048, 2048)
   Object.assign(key.shadow.camera, {
-    left: -96,
-    right: 96,
-    top: 96,
-    bottom: -96,
+    left: -219,
+    right: 219,
+    top: 219,
+    bottom: -219,
     near: 1,
-    far: 244,
+    far: 532,
   })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.bias = -0.00027
-  key.shadow.normalBias = 0.042
+  key.shadow.normalBias = 0.085
   key.shadow.radius = 1.15
   const tick = (scene.userData.tick = { value: 0 })
   const bg = skyMaterial(i, sky, haze, tick)
   bg.userData.temp = true
-  let dome = mesh(scene, new T.SphereGeometry(226, 36, 22), bg, 0, 0, 0)
+  let dome = mesh(scene, new T.SphereGeometry(392, 36, 22), bg, 0, 0, 0)
   dome.geometry.userData.baked = true
   dome.renderOrder = 5
   let geo = new T.PlaneGeometry(HALF * 2, HALF * 2, STEPS, STEPS).rotateX(-PI / 2),
     pos = geo.attributes.position,
     colors = []
+  const field = elevations(i),
+    base = new T.Color(soil),
+    accent = new T.Color(leaf),
+    c = new T.Color()
   for (let j = 0; j < pos.count; j++) {
     let x = pos.getX(j),
       z = pos.getZ(j)
-    let c = new T.Color(soil).lerp(
-      new T.Color(leaf),
-      0.065 + 0.063 * Math.sin(x * 0.42 + Math.sin(z * 0.45)),
-    )
-    pos.setY(j, elevations(i)[j])
+    c.copy(base).lerp(accent, 0.065 + 0.063 * Math.sin(x * 0.42 + Math.sin(z * 0.45)))
+    pos.setY(j, field[j])
     colors.push(...c.toArray())
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
   geo.userData.baked = true
-  let floorMat = floorMaterial(i)
+  let floorMat = floorMaterial(i, tick)
   floorMat.userData.temp = true
   mesh(scene, geo, floorMat).receiveShadow = true
   let g = group(scene)
@@ -205,9 +206,11 @@ export function landscape(scene, i) {
       [-42, 8, 10, 1.31],
       [24, 43, 16, 0.39],
     ]) {
-      x *= 1.74
-      z *= 1.74
-      let y = h(x, z) + r * 0.56
+      const scale = (LIMIT + 23) / Math.max(Math.abs(x), Math.abs(z))
+      x *= scale
+      z *= scale
+      r *= 1.8
+      let y = h(x, z) + r * 0.71
       hoop(g, rim, x, y, z, r, 0.096, 0, angle)
       hoop(g, stone, x, y, z, r * 0.89, 0.031, 0, angle)
       hoop(g, neon, x, y, z, r * 0.874, 0.012, 0, angle)
@@ -291,20 +294,22 @@ export function landscape(scene, i) {
           )
         }
       }
-  } else landmarks(scene, i, h, glow)
+  }
+  landmarks(scene, i, h, glow)
   // Ground cover and windblown motes in one vertex buffer.
   let data = [],
     rgb = []
-  for (let n = 0; n < [9400, 0, 6900, 0, 9100, 0][i]; n++) {
+  for (let n = 0; n < [23500, 0, 14500, 0, 22500, 0][i]; n++) {
     let x = (rand() - 0.5) * (LIMIT + 2) * 2,
       z = (rand() - 0.5) * (LIMIT + 2) * 2,
       y = h(x, z) - 0.04
+    if (!i && y < -4) continue
     if (
       !i &&
       (Math.abs(Math.hypot(x + 7, z) - 26) < 2.5 || Math.abs(Math.hypot(x - 22, z + 4) - 20) < 2.2)
     )
       continue
-    if (i && n % 16 === 0) {
+    if (i && n % 35 === 0) {
       rock(g, pick([leaf, stone, soil]), x, y, z, 0.1 + rand() * 0.34, rand() * 0.37, 0.22)
       continue
     }
@@ -374,7 +379,9 @@ export function landscape(scene, i) {
   dust.setAttribute(
     'position',
     new T.Float32BufferAttribute(
-      Array.from({ length: 7200 }, (_, k) => (k % 3 === 1 ? rand() * 38 : (rand() - 0.5) * 144)),
+      Array.from({ length: 17100 }, (_, k) =>
+        k % 3 === 1 ? rand() * 62 : (rand() - 0.5) * (LIMIT + 4) * 2,
+      ),
       3,
     ),
   )
@@ -395,7 +402,7 @@ export function landscape(scene, i) {
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-      transformed.y=mod(position.y+tick*fall*(.93+.26*cos(position.x)),38.)-10.;
+      transformed.y=mod(position.y+tick*fall*(.93+.26*cos(position.x)),62.)-17.;
       transformed.x+=sin(position.y+tick*.81)*.53;
     `,
       )
