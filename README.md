@@ -16,7 +16,7 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 
 ## Controls
 
-| Action | Desktop | Touch in landscape |
+| Action | Desktop | Touch |
 | --- | --- | --- |
 | Look | Mouse or drag | Drag the playfield |
 | Move and sprint | WASD, hold F to sprint | Left stick, push fully to sprint |
@@ -28,6 +28,8 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Read terrain map | M | Pause → Terrain map |
 | Take a cyan launch pad | Space or E | Up arrow or Use |
 | Pause and inspect build | P or Tab | Pause icon |
+
+Desktop play supports landscape, square and portrait windows. Resize during a run to adjust the view. On touchscreen computers the controls follow the last input, so a mouse click or keypress returns to desktop controls.
 
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
 

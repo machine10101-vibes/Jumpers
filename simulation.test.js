@@ -626,3 +626,36 @@ test('moving an undiscovered gate leaves both HUD and terrain map unchanged', as
     document.querySelector = original
   }
 })
+
+test('changing input labels keeps the current combat buttons and cooldown display', () => {
+  const hints = Array.from({ length: 5 }, () => ({ textContent: '' }))
+  const bar = {
+    querySelectorAll: (selector) => {
+      assert.equal(selector, 'kbd')
+      return hints
+    },
+  }
+  const r = game()
+  r.$ = (id) => {
+    assert.equal(id, 'bar')
+    return bar
+  }
+  r.cd[3] = 8
+  const skill = r.labels[3]
+  skill.textContent = '8'
+  r.touch = true
+  r.labelControls()
+  assert.deepEqual(
+    hints.map((el) => el.textContent),
+    ['Fire', 'Alt', 'Move', 'Skill', 'Gear'],
+  )
+  r.touch = false
+  r.labelControls()
+  assert.deepEqual(
+    hints.map((el) => el.textContent),
+    ['M1', 'M2', 'Shift', 'R', 'Q'],
+  )
+  assert.equal(r.cd[3], 8)
+  assert.equal(r.labels[3], skill)
+  assert.equal(skill.textContent, '8')
+})
