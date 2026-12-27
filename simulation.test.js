@@ -289,6 +289,81 @@ test('blade trails track the animated spear and expire after a spin', () => {
   assert.equal(trail.parent, null)
   assert.equal(r.fx.length, 0)
 })
+test('fast swings follow the tip between sparse frames on a nonuniform rig', async () => {
+  const { bladeTrail } = await import('./effects.js')
+  const gun = new T.Group()
+  const rig = new T.Group()
+  rig.scale.x = 0.82
+  rig.add(gun)
+  const tip = new T.Vector3(-0.131, 0.16, 1.04)
+  const r = { t: 0, scene: new T.Scene(), fx: [], cast: { end: 1, elapsed: 0 } }
+  bladeTrail(r, r.cast, gun, tip, '!#ff54bb')
+  const trail = r.fx[0]
+  trail.update()
+  r.t += 0.065
+  gun.rotation.y = Math.PI / 2
+  trail.update()
+  const g = trail.o.geometry
+  assert.ok(g.drawRange.count >= 30)
+  const read = (i) => new T.Vector3().fromBufferAttribute(g.attributes.position, i)
+  assert.ok(read(1).distanceTo(gun.localToWorld(tip.clone())) < 1e-6)
+  for (let i = 1; i <= g.drawRange.count / 3 + 1; i += 2) assert.ok(read(i).length() > 0.8)
+  r.cast = null
+  r.t += 0.2
+  trail.update()
+  assert.equal(g.drawRange.count, 0)
+})
+
+test('chain impacts bound debris, respect the ground and release their instance buffers', async () => {
+  const { fragments } = await import('./fragments.js')
+  const { dispose } = await import('./models.js')
+  const r = { t: 2, scene: new T.Scene(), fx: [], ground: (x) => 2 + x * 0.2 }
+  for (let j = 0; j < 24; j++) fragments(r, new T.Vector3(0, 2, 0), '!#ffcc44', 1.16)
+  assert.equal(r.fx.length, 12)
+  const burst = r.fx[0]
+  const matrix = new T.Matrix4()
+  for (let j = 0; j < 22; j++) {
+    burst.update(j / 22)
+    for (let k = 0; k < burst.o.count; k++) {
+      burst.o.getMatrixAt(k, matrix)
+      const p = new T.Vector3().setFromMatrixPosition(matrix)
+      assert.ok(p.y >= r.ground(p.x))
+    }
+  }
+  let buffers = 0
+  for (const { o } of r.fx) {
+    o.addEventListener('dispose', () => buffers++)
+    o.material.addEventListener('dispose', () => buffers++)
+    dispose(o)
+  }
+  assert.equal(buffers, 24)
+})
+
+test('gravity windup contracts, releases on cue and clears during a stage change', () => {
+  const r = game(8)
+  const enemy = dummy(r, 2, 6)
+  const spiral = r.focus.children.find((o) => o.material?.uniforms?.progress)
+  r.skill(3)
+  advance(r, 0.12)
+  const radius = spiral.scale.x
+  advance(r, 0.22)
+  assert.ok(spiral.scale.x < radius && r.focus.visible)
+  assert.equal(enemy.hp, enemy.max)
+  advance(r, 0.12)
+  assert.equal(r.focus.visible, false)
+  assert.equal(enemy.hitCount, 1)
+  const field = r.fx.find((f) => f.o.geometry === spiral.geometry).o
+  const location = field.position.clone()
+  advance(r, 0.12)
+  assert.ok(field.position.equals(location))
+  let disposed = 0
+  for (const o of [spiral, field]) o.material.addEventListener('dispose', () => disposed++)
+  r.enter()
+  assert.equal(disposed, 2)
+  assert.equal(r.fx.length, 0)
+  assert.equal(r.focus.visible, false)
+})
+
 test('a hovering enemy between the player and lens clears the view without despawning', () => {
   const r = game()
   const e = dummy(r, 1, 10)

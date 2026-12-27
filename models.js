@@ -136,6 +136,7 @@ phong.onBeforeCompile = (shader) => {
 export function dispose(p) {
   p.traverse((o) => {
     if (o.isLight) o.shadow?.dispose()
+    if (o.isInstancedMesh) o.dispose()
     if (o.geometry?.userData.baked) o.geometry.dispose()
     if (o.material?.userData.temp) o.material.dispose()
   })

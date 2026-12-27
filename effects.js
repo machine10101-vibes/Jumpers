@@ -1,5 +1,6 @@
+import { fragments } from './fragments.js'
 import * as T from 'three'
-import { V, tau, mesh, group, bake, rod, orb, put } from './models.js'
+import { V, tau, mesh, group, rod, orb, put } from './models.js'
 import { glow } from './world.js'
 
 // A tapered strip with a white cutting edge and a translucent, fading wake.
@@ -20,25 +21,32 @@ export function arc(
     const u = (j % 45) / 44,
       theta = (u - 0.5) * span,
       outer = j < 45
-    const radius = range * (outer ? 1 : 1 - 0.36 * Math.sin(Math.PI * u))
+    const radius = range * (outer ? 1 : 1 - (span >= tau ? 0.176 : 0.36 * Math.sin(Math.PI * u)))
+    if (tilt < 0) geo.attributes.uv.setX(j, 1 - u)
     pos.setXYZ(j, Math.sin(theta) * radius, 0, -Math.cos(theta) * radius)
   }
   geo.userData.baked = true
   const mat = new T.ShaderMaterial({
-    uniforms: { tint: { value: new T.Color(color.slice(1)) }, age: { value: 0 } },
+    uniforms: {
+      tint: { value: new T.Color(color.slice(1)) },
+      age: { value: 0 },
+      ring: { value: span >= tau },
+    },
     side: T.DoubleSide,
     depthWrite: false,
     transparent: true,
     blending: T.AdditiveBlending,
     vertexShader: `varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 v; uniform vec3 tint;uniform float age;
+    fragmentShader: `varying vec2 v; uniform vec3 tint;uniform float age;uniform bool ring;
    void main(){
      float edge=smoothstep(.86,.96,v.y);
      float blade=1.-smoothstep(.014,.076,abs(v.y-.61-.073*sin(17.*v.x-age*6.)));
      float wake=pow(.5+.5*sin(36.*v.y+7.*v.x-age*8.),4.);
-     float crest=1.-smoothstep(.0,.18,abs(v.x-age*1.8));
+     float head=.54+.65*smoothstep(0.,.46,age);
+     float crest=ring ? pow(.5+.5*cos(18.84956*v.x-14.*age),5.) : 1.-smoothstep(.0,.18,abs(v.x-head+.06));
+     float reveal=ring?1.:(1.-smoothstep(head-.09,head+.04,v.x))*smoothstep(-.36,.04,v.x-age*.52);
      float alpha=pow(v.y,2.31)+.38*blade+.25*wake*v.y+.39*crest*v.y;
-     gl_FragColor=vec4(mix(tint,vec3(1.),edge),alpha*(1.-age));
+     gl_FragColor=vec4(mix(tint,vec3(1.),min(1.,edge+.39*crest)),alpha*reveal*(1.-age));
      #include <colorspace_fragment>
    }`,
   })
@@ -192,16 +200,81 @@ export function shock(r, center, radius, col, inward = false) {
   })
 }
 
+// Three tapered ribbons share a single mesh. Local Z is the vortex axis.
+// At small scale they gather around a charging muzzle. Orbit turns the
+// same field upright and draws it down to the locked point.
+function windings() {
+  const geo = new T.PlaneGeometry(1, 1, 64, 5)
+  const idx = []
+  for (let row = 0; row < 6; row++) {
+    for (let i = 0; i <= 64; i++) {
+      const n = 65 * row + i
+      geo.attributes.position.setXYZ(n, i / 64, (row % 2) - 0.5, (Math.floor(row / 2) * tau) / 3)
+      if (row % 2 === 0 && i < 64) idx.push(n, n + 65, n + 1, n + 65, n + 66, n + 1)
+    }
+  }
+  geo.setIndex(idx)
+  return geo
+}
+const coils = windings()
+function vortex(parent, color) {
+  const mat = new T.ShaderMaterial({
+    uniforms: { progress: { value: 0 }, tint: { value: new T.Color(color.slice(1)) } },
+    depthWrite: false,
+    side: T.DoubleSide,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform float progress;
+      varying vec2 v;
+      void main(){
+        float u=position.x;
+        float a=position.z+3.8*u-7.1*progress;
+        float w=position.y*.165*sin(3.14159*u);
+        float r=.09+.88*u+w;
+        vec3 p=vec3(r*cos(a),r*sin(a),.24*sin(a+2.*position.z)*u+.33*u*u+w);
+        v=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: `
+      uniform float progress;
+      uniform vec3 tint;
+      varying vec2 v;
+      void main(){
+        float core=1.-smoothstep(.012,.096,abs(v.y-.22));
+        float light=pow(.5+.5*cos(12.566*v.x+progress*14.),4.);
+        float strength=sin(3.14159*v.x)*(.19+.31*light+.7*core+.18*(1.-smoothstep(.1,.45,abs(v.y))));
+        gl_FragColor=vec4(mix(tint,vec3(1.),core*light),strength);
+        #include <colorspace_fragment>
+      }`,
+  })
+  mat.userData.temp = true
+  const o = mesh(parent, coils, mat)
+  o.frustumCulled = false
+  return o
+}
+export function implosion(r, center, color, radius, life) {
+  const o = vortex(r.scene, color)
+  o.position.copy(center)
+  o.rotation.x = -Math.PI / 2
+  r.fx.push({
+    o,
+    life,
+    update(f) {
+      o.material.uniforms.progress.value = f
+      o.scale.setScalar(radius * (1 - f * f))
+    },
+  })
+}
 export function charge(parent, col) {
   const o = group(parent)
   orb(o, '!#fcffff', 0, 0, 0, 0.096, 0.096, 0.096)
   glow(o, col.slice(1), 0, 0, 0, 1.76, 1.76, 1)
-  for (let j = 0; j < 6; j++) {
-    const a = (tau * j) / 6,
-      v = V(Math.cos(a), Math.sin(a), 0.1)
-    rod(o, col, v.clone().multiplyScalar(0.156), v.multiplyScalar(0.34), 0.022, 0.07)
+  const spiral = vortex(o, col)
+  o.userData.wind = (f) => {
+    spiral.material.uniforms.progress.value = f
+    spiral.scale.setScalar(1.28 - f * 0.92)
   }
-  bake(o)
   o.visible = false
   return o
 }
@@ -300,7 +373,7 @@ export function energyColumn(r, a, b, color, radius, life) {
 
 // Record both ends of the moving blade in world space. Age is measured in
 // simulation seconds, so the trail freezes on pause and fades after recovery.
-export function bladeTrail(r, attack, gun, reach, tint) {
+export function bladeTrail(r, attack, gun, tip, tint) {
   const segments = 24
   const geo = new T.PlaneGeometry(1, 1, 1, segments)
   const { position, uv } = geo.attributes
@@ -327,14 +400,38 @@ export function bladeTrail(r, attack, gun, reach, tint) {
   const o = mesh(r.scene, geo, mat)
   o.frustumCulled = false
   const samples = []
+  let previous
   r.fx.push({
     o,
     life: attack.end - attack.elapsed + 0.21,
     update() {
-      if (r.cast === attack) {
-        const a = gun.localToWorld(V(0, 0, reach * 0.23))
-        const b = gun.localToWorld(V(0, 0, reach * 1.13))
-        if (samples.length === 0 || r.t - samples[0].t > 0.007) samples.unshift({ a, b, t: r.t })
+      if (r.cast === attack && (!previous || r.t - previous.t > 0.007)) {
+        const p = gun.getWorldPosition(V())
+        // Rigs can have nonuniform shoulder scaling. Sample the actual tip.
+        const offset = gun.localToWorld(tip.clone()).sub(p)
+        const current = { p, offset, t: r.t }
+        previous ??= current
+        // Interpolate rotations, not endpoints. A fast spin should still
+        // follow the blade radius when only a few frames span a swing.
+        const rotation = new T.Quaternion().setFromUnitVectors(
+          previous.offset.clone().normalize(),
+          offset.clone().normalize(),
+        )
+        const steps = Math.max(1, Math.ceil(previous.offset.angleTo(offset) / 0.28))
+        for (let j = 1; j <= steps; j++) {
+          const t = j / steps
+          const pivot = V().lerpVectors(previous.p, current.p, t)
+          const reach = previous.offset
+            .clone()
+            .applyQuaternion(new T.Quaternion().slerp(rotation, t))
+          reach.setLength(T.MathUtils.lerp(previous.offset.length(), offset.length(), t))
+          samples.unshift({
+            a: pivot.clone().addScaledVector(reach, 0.17),
+            b: pivot.add(reach),
+            t: previous.t + (current.t - previous.t) * t,
+          })
+        }
+        previous = current
       }
       while (samples.length > segments + 1 || (samples.length && r.t - samples.at(-1).t > 0.18))
         samples.pop()
@@ -355,6 +452,7 @@ export function bladeTrail(r, attack, gun, reach, tint) {
 // Radial fissures follow the same terrain mesh as the warning, with a short
 // leading flash, a slower afterglow, and a narrow expanding shock front.
 export function fracture(r, center, radius, color) {
+  fragments(r, center, color, Math.min(1.52, 0.74 + radius * 0.073))
   const geo = groundPatch(r, center, radius)
   const age = { value: 0 }
   const mat = new T.ShaderMaterial({
@@ -443,14 +541,17 @@ export function contactFlash(r, e, scale) {
   star.position.copy(e.p).addScaledVector(toward, [1.15, 0.71, 0.91, 2.45][e.type])
   star.position.y += 0.13
   star.quaternion.copy(r.cam.quaternion)
-  star.rotateZ(r.side % 2 ? -0.42 : 0.42)
+  const cut = r.cast?.melee || (r.id === 6 && r.cast?.i === 3)
+  const diagonal = (r.cast?.i === 3 ? r.cast.index : r.side) % 2 ? -1 : 1
+  star.rotateZ(diagonal * (cut ? 0.82 : 0.35))
   star.scale.setScalar(scale)
   r.scene.add(star)
   r.fx.push({
     o: star,
     life: 0.145,
     update(f) {
-      star.scale.set(scale * (1 - f * f), scale * (1 - f) ** 2, 1)
+      const stretch = cut ? 1.4 + 1.27 * Math.sin(f * Math.PI) : 1 + 0.28 * Math.sin(f * Math.PI)
+      star.scale.set(scale * stretch * (1 - f * f), scale * (cut ? 0.56 : 1) * (1 - f) ** 2, 1)
     },
   })
 }

@@ -506,7 +506,6 @@ export class Run {
       life: 0.72,
     })
     if (e.hp <= 0) {
-      this.puff(e.p, e.boss ? '!#ff6735' : '!#ffd475')
       this.kills++
       this.gold += (e.boss ? 49 : e.elite ? 19 : 8) * (this.mods[1] ? 2 : 1)
       this.xp += e.boss ? 45 : 12
@@ -820,8 +819,9 @@ export class Run {
     c.ray.position.copy(a).lerp(c.target, 0.5)
     c.ray.scale.set(c.locked ? 0.024 : 0.012, line.length(), c.locked ? 0.024 : 0.012)
     c.ray.quaternion.setFromUnitVectors(V(0, 1, 0), line.normalize())
-    e.flare.rotation.z = this.t * 7
+    e.flare.rotation.z = this.t * 2
     const heat = c.elapsed / (c.wind + c.lock)
+    e.flare.userData.wind(Math.min(1, heat))
     e.flare.scale.setScalar(
       (0.39 + heat * (e.boss ? 1.74 : 1.21)) * (1 + 0.1 * f * Math.sin(f * 28)),
     )

@@ -1,6 +1,6 @@
 import { V, tau, plasma, pose } from './models.js'
 import { tracer, discharge } from './flight.js'
-import { arc, sparks, bladeTrail, fracture } from './effects.js'
+import { arc, sparks, bladeTrail, fracture, implosion } from './effects.js'
 
 const up = V(0, 1, 0)
 const ranges = [0, 0, 0, 0, 5.8, 0, 4.9, 5.3, 0]
@@ -65,14 +65,16 @@ export function aimPoint(r) {
   }
   return point
 }
+function weaponTip(id, hand) {
+  const length = [0.47, 0.21, 0.716, 0.73, 1.82, 0.927, 1.03, 0.99, 0.39][id]
+  if (id === 2 && !hand) return V(0, 0.067, 0.613)
+  if (id === 7 && hand) return V(0, 0.13, 0.27)
+  if (id === 6) return V(hand ? 0.131 : -0.131, 0.16, 1.04)
+  const y = id === 0 || (id === 2 && hand) ? 0.06 : 0
+  return V(0, y, length)
+}
 function muzzle(r, a, hand = a.hand) {
-  const g = r.model.guns[hand],
-    length = [0.47, 0.21, 0.716, 0.73, 1.82, 0.927, 1.03, 0.99, 0.39][r.id]
-  if (r.id === 2 && !hand) return g.localToWorld(V(0, 0.067, 0.613))
-  if (r.id === 7 && hand) return g.localToWorld(V(0, 0.13, 0.27))
-  if (r.id === 6) return g.localToWorld(V(hand ? 0.131 : -0.131, 0.16, 1.04))
-  const y = r.id === 0 || (r.id === 2 && hand) ? 0.06 : 0
-  return g.localToWorld(V(0, y, length))
+  return r.model.guns[hand].localToWorld(weaponTip(r.id, hand))
 }
 export function animatePilot(r, dt) {
   const a = r.cast
@@ -99,15 +101,15 @@ export function animatePilot(r, dt) {
   const twin = r.id === 6 && (a.i === 3 || (a.i === 0 && !a.melee))
   if (!a.trail && a.elapsed >= a.wind * 0.53 && (a.melee || twin || (r.id === 7 && a.i === 3))) {
     a.trail = true
-    const length = r.id === 4 ? 1.87 : r.id === 2 ? 0.61 : a.hand && r.id === 7 ? 0.35 : 1.07
     for (const j of twin ? [0, 1] : [a.hand])
-      bladeTrail(r, a, r.model.guns[j], length, plasma[r.id])
+      bladeTrail(r, a, r.model.guns[j], weaponTip(r.id, j), plasma[r.id])
   }
   if (pending) {
     if (a.elapsed < a.wind) {
       r.focus.visible = true
       r.focus.position.copy(muzzle(r, a))
-      r.focus.rotation.z = r.t * 8
+      r.focus.quaternion.copy(r.cam.quaternion)
+      r.focus.userData.wind(a.elapsed / a.wind)
       r.focus.scale.setScalar((0.37 + a.elapsed / a.wind) * (a.i ? 1.26 : 0.68))
       return
     }
@@ -148,7 +150,7 @@ function pierce(r, muzzle, point, col, damage, width) {
   if (ranges[r.id] && line.dot(shaft) < 0) line.copy(shaft)
   const tip = muzzle.clone().addScaledVector(line, 72)
   if (r.id === 5 || r.id === 0) discharge(r, muzzle, tip, col, r.id === 5 ? 1.42 : 0.95)
-  tracer(r, muzzle, tip, col, r.id === 5 ? 0.21 : 0.137, 0.21)
+  tracer(r, muzzle, tip, col, r.id === 5 ? 0.21 : 0.137, 0.21, V(), 0, 'rail')
   if (r.id === 6 || r.id === 4 || r.id === 7) {
     const tilt =
       r.id === 6
@@ -213,7 +215,17 @@ function release(r, a, m, j) {
           : id === 6
             ? V(0, i === 1 ? 0.72 : 0, 0)
             : V()
-    tracer(r, m, end, col, rad, id === 1 || id === 8 ? 0.195 : 0.125, bend)
+    const shape =
+      id === 1
+        ? 'arrow'
+        : id === 8
+          ? 'star'
+          : id === 6
+            ? 'blade'
+            : id === 2 && i === 3
+              ? 'rail'
+              : 'round'
+    tracer(r, m, end, col, rad, shape === 'round' ? 0.125 : 0.195, bend, 0, shape)
     if (e?.hp > 0) {
       r.hit(e, damage, coef)
       if (damage >= 30) sparks(r, e.p.clone(), col, 0.51)
@@ -237,7 +249,17 @@ function release(r, a, m, j) {
   if (i === 0) {
     if (r.swap || id === 5) {
       discharge(r, m, point, col, 1.36)
-      tracer(r, m, point, col, 0.126, 0.18, V(0, Math.min(1.7, m.distanceTo(point) * 0.055), 0))
+      tracer(
+        r,
+        m,
+        point,
+        col,
+        0.126,
+        0.18,
+        V(0, Math.min(1.7, m.distanceTo(point) * 0.055), 0),
+        0,
+        'shell',
+      )
       r.blast(point, id === 5 ? 4 : 5, id === 5 ? 78 : 86)
       sparks(r, point, col, 1.86)
     } else if (id < 4)
@@ -263,6 +285,7 @@ function release(r, a, m, j) {
       if (!enemies.length) shoot(null, 0)
     } else if (id === 5) eruption(r, a, j, 4.5, 72)
     else if (id === 8) {
+      implosion(r, point, col, 8.3, 0.47)
       r.beam(m, point, col, 0.116)
       for (const e of r.live) {
         if (e.boss || e.p.distanceTo(point) > 10) continue
@@ -287,7 +310,7 @@ function release(r, a, m, j) {
       const bend = V(spread * Math.cos(a.yaw), 2.7 + 0.67 * (j % 3), spread * Math.sin(a.yaw))
       const end = e?.p || point
       discharge(r, m, m.clone().add(bend), '!#ff973c', 0.72)
-      tracer(r, m, end, '!#ff742c', 0.096, 0.245, bend)
+      tracer(r, m, end, '!#ff742c', 0.096, 0.245, bend, 0, 'shell')
       if (e) {
         r.hit(e, 39, 0.44)
         sparks(r, e.p.clone(), col, 0.81)
@@ -301,7 +324,17 @@ function release(r, a, m, j) {
         const distance = 1.1 + ((k * 5 + j * 3) % 10)
         const p = center.clone().add(V(Math.cos(theta) * distance, 0, Math.sin(theta) * distance))
         p.y = r.ground(p.x, p.z) + 0.07
-        tracer(r, p.clone().add(V(-a.forward.x * 4, 12, -a.forward.z * 4)), p, col, 0.068, 0.235)
+        tracer(
+          r,
+          p.clone().add(V(-a.forward.x * 4, 12, -a.forward.z * 4)),
+          p,
+          col,
+          0.068,
+          0.235,
+          V(),
+          0,
+          'arrow',
+        )
         if (k % 2 === 0) sparks(r, p, col, 0.61)
       }
       r.blast(center, 11, 66)
@@ -331,6 +364,7 @@ function release(r, a, m, j) {
       break
     case 8: {
       const center = target ? point : a.origin
+      if (!j) implosion(r, center, col, 10, 3 * a.interval)
       arc(r, center, col, 11 - j * 2, 0, 0.04, tau, 0.36)
       r.blast(center, 10, j === 3 ? 235 : 54, j === 3 ? 0 : 0.37)
       sparks(r, center, col, j === 3 ? 4 : 1.3)
@@ -344,7 +378,7 @@ function eruption(r, a, j, spacing, damage) {
   p.y = r.ground(p.x, p.z) + 0.23
   if (r.id === 5) {
     const m = muzzle(r, a)
-    tracer(r, m, p, col, 0.097, 0.18, V(0, 2.4 + j * 0.34, 0))
+    tracer(r, m, p, col, 0.097, 0.18, V(0, 2.4 + j * 0.34, 0), 0, 'shell')
     discharge(r, m, p, col, 1.02)
   }
   r.beam(p, p.clone().add(V(0, 6, 0)), col, 0.35, 0.26)

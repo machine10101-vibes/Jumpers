@@ -4,6 +4,7 @@ import { glow } from './world.js'
 
 // Hitscan weapons leave the full path on the contact frame. A hot pulse
 // runs down that path while the wake cools, without adding travel latency.
+const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5 }
 const strip = new T.PlaneGeometry(1, 1, 48, 1)
 const vertexShader = `
   uniform vec3 start, end, bend;
@@ -29,21 +30,43 @@ const vertexShader = `
 const fragmentShader = `
   uniform vec3 tint;
   uniform float age;
+  uniform int profile;
   varying vec2 v;
   varying float depth;
   void main(){
     float u=v.x, d=abs(v.y);
-    float pulse=1.-smoothstep(.0,.19,abs(u-.09-1.8*age));
+    float behind=.08+1.48*age-u;
+    float pulse=1.-smoothstep(.0,.19,abs(behind));
     float core=1.-smoothstep(.035,.21+.16*pulse,d+age*.14);
     float flow=sin(26.*u-14.*age)*.27;
     float braid=1.-smoothstep(.0,.09,abs(v.y-flow));
     float halo=pow(max(0.,1.-d),2.);
-    float opacity=(core*.9+halo*(.42+pulse*.55)+.24*braid)*(1.-age*age);
-    gl_FragColor=vec4(mix(tint,vec3(1.),core*.85),opacity*smoothstep(.6,2.2,depth));
+    // The streak remains visible on frame one even when the head is
+    // foreshortened or a close-range shot crosses in a single frame.
+    float body=0.;
+    float wake=.24*braid;
+    if(profile==1 || profile==4){
+      float x=behind*(profile==1 ? 8. : 5.);
+      float fin=profile==1 ? .82*x : .78*sin(x*3.14159);
+      body=(1.-smoothstep(fin,fin+.08,d))*smoothstep(-.04,.07,x)*(1.-smoothstep(.82,1.,x));
+      wake=.52*(1.-smoothstep(.01,.095,abs(d-.32)))*pulse;
+    }else if(profile==2 || profile==3){
+      float head=length(vec2(behind*7.,d));
+      body=1.-smoothstep(.32,.77,head);
+      float twist=profile==2 ? .45*abs(sin(29.*u-9.*age)) : .55+.24*sin(34.*u-16.*age);
+      wake=.59*(1.-smoothstep(.012,.13,abs(d-twist)))*(.31+pulse);
+    }else if(profile==5){
+      float helix=.54*cos(52.*u-11.*age);
+      wake=.72*(1.-smoothstep(.02,.103,abs(d-abs(helix))))*(1.-age);
+      body=.52*pulse*halo;
+    }
+    if(profile!=0)core*=.56+.44*pulse;
+    float opacity=(core*.9+halo*(.42+pulse*.55)+wake+body)*(1.-age*age);
+    gl_FragColor=vec4(mix(tint,vec3(1.),min(1.,core*.85+.46*body)),opacity*smoothstep(.6,2.2,depth));
     #include <colorspace_fragment>
   }`
 
-export function tracer(r, a, b, color, width, life, bend = V(), noise = 0) {
+export function tracer(r, a, b, color, width, life, bend = V(), noise = 0, profile = 'round') {
   if (a.distanceToSquared(b) < 0.0001) return
   const age = { value: 0 }
   const mat = new T.ShaderMaterial({
@@ -53,6 +76,7 @@ export function tracer(r, a, b, color, width, life, bend = V(), noise = 0) {
       end: { value: b.clone() },
       bend: { value: bend },
       noise: { value: noise },
+      profile: { value: profiles[profile] },
       width: { value: width },
       tint: { value: new T.Color(color.slice(1)) },
     },

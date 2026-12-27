@@ -1,4 +1,5 @@
-import { V } from './models.js'
+import { fragments } from './fragments.js'
+import { V, plasma } from './models.js'
 import { sparks, contactFlash } from './effects.js'
 import { ease, pulse } from './motion.js'
 
@@ -25,10 +26,20 @@ function flash(m, root, shade) {
     const palette = variants.get(base)
     if (!palette.has(shade)) {
       const mat = base.clone()
-      mat.onBeforeCompile = base.onBeforeCompile
+      mat.onBeforeCompile = (shader, renderer) => {
+        base.onBeforeCompile(shader, renderer)
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          float hitRim=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          outgoingLight+=totalEmissiveRadiance*(.25+5.*smoothstep(.23,.86,hitRim));
+          #include <opaque_fragment>`,
+        )
+      }
+      mat.customProgramCacheKey = () => base.customProgramCacheKey() + '-impact'
       mat.emissive.set(shade)
       // Preserve shaded armor panels during fast volleys.
-      mat.emissiveIntensity = 0.53
+      mat.emissiveIntensity = 0.31
       palette.set(shade, mat)
     }
     o.material = palette.get(shade)
@@ -51,6 +62,7 @@ export function hurt(r, source, loss, elite) {
     direction,
     Math.min(1.42, 0.46 + (loss / r.max) * 3.1),
   ))
+  h.ice = elite === 2
   r.hitBearing = source ? Math.atan2(source.x - r.p.x, r.p.z - source.z) : null
   const contact = r.model.root.localToWorld(V(-h.x * 0.34, 1.34, -h.z * 0.29))
   sparks(
@@ -60,11 +72,24 @@ export function hurt(r, source, loss, elite) {
     0.83 * h.strength,
     contact.clone().sub(r.p).setY(0),
   )
+  fragments(r, contact, h.ice ? '!#72ddff' : '!#ff6733', 0.58, contact.clone().sub(r.p))
   tintPilot(r)
 }
 export function tintPilot(r, extra = 0) {
   const age = r.t + extra - (r.model.hurt?.t ?? -1)
-  flash(r.model, r.model.rig, age < 0.048 ? '#ff6038' : age < 0.112 ? '#a32213' : null)
+  flash(
+    r.model,
+    r.model.rig,
+    age >= 0.112
+      ? null
+      : r.model.hurt?.ice
+        ? age < 0.048
+          ? '#72edff'
+          : '#1378b4'
+        : age < 0.048
+          ? '#ff6038'
+          : '#a32213',
+  )
 }
 export function impact(r, e, dmg, crit, source) {
   const scale = Math.min(1.45, 0.32 + Math.sqrt(dmg / 104) * 0.68 + (crit ? 0.27 : 0))
@@ -81,6 +106,13 @@ export function impact(r, e, dmg, crit, source) {
   if (crit || dmg >= 90 || fatal) {
     const contact = e.m.localToWorld(V(-h.x, 0, -h.z).multiplyScalar(e.boss ? 1.73 : 0.64))
     const back = source.clone().sub(e.p).setY(0)
+    fragments(
+      r,
+      contact,
+      crit ? '!#ffd665' : plasma[r.id],
+      (fatal ? 1.26 : crit ? 0.81 : 0.68) * (e.boss ? 1.46 : 1),
+      fatal ? back.clone().negate() : back,
+    )
     sparks(r, contact, crit ? '!#ffcf46' : '!#ff8068', fatal ? 1.55 : crit ? 1.18 : 0.83, back)
   }
 }
@@ -122,6 +154,9 @@ export function animateEnemy(r, e, t, dt, travel) {
     kind === 'bolt' || kind === 'fan'
       ? Math.min(0.62, Math.max(-0.62, c?.pitch ?? e.aimPitch ?? 0)) * recover * (c ? loaded : 1)
       : 0
+  // Transfer weight through the launch and let the extremities settle last.
+  const spring = pulse(time + 0.122, 0.089, 0.263)
+  const settle = pulse(time - 0.075, 0.094, 0.265)
   const rise = slam
     ? 1.13 * wind - 1.57 * strike
     : bite
@@ -134,7 +169,20 @@ export function animateEnemy(r, e, t, dt, travel) {
     : slam
       ? 0.85 * strike
       : -0.19 * wind - (e.boss ? 0.63 : 0.35) * recoil
-  v.position.set(x * 0.32, rise + 0.12 * stress - 0.18 * stun, shove + z * 0.41)
+  v.position.set(
+    x * 0.32,
+    rise +
+      (bite
+        ? 0.31 * spring - 0.12 * settle
+        : slam
+          ? 0.42 * settle
+          : mortar
+            ? 0.13 * recoil
+            : 0.18 * recoil - 0.11 * settle) +
+      0.12 * stress -
+      0.18 * stun,
+    shove + z * 0.41,
+  )
   v.rotation.set(
     pitch +
       (slam ? -0.41 : bite ? -0.34 : -0.127) * wind +
@@ -157,7 +205,8 @@ export function animateEnemy(r, e, t, dt, travel) {
       const side = i < 3 ? -1 : 1
       const phase = e.stride + Math.PI * i
       const step = e.pace * (1 - loaded)
-      leg.rotation.y = side * (0.39 * Math.cos(phase) * step + 0.14 * wind)
+      leg.rotation.y =
+        side * (0.39 * Math.cos(phase) * step + 0.14 * wind - 0.32 * spring + 0.14 * settle)
       leg.rotation.z =
         side * (0.46 * Math.max(0, Math.sin(phase)) * step + 0.22 * wind + 0.29 * stress)
       leg.rotation.x = (i % 3 === 2 ? -1.09 * wind + 0.33 * strike : 0.18 * wind) + 0.24 * stun
@@ -165,17 +214,26 @@ export function animateEnemy(r, e, t, dt, travel) {
   }
   v.userData.jaws?.forEach((jaw, j) => {
     const side = j ? 1 : -1
-    jaw.rotation.y = side * (0.86 * wind - 0.17 * strike + 0.34 * stress)
+    jaw.rotation.y = side * (0.86 * wind - 0.17 * strike + 0.34 * stress + 0.25 * settle)
     jaw.rotation.x = -0.12 * wind + 0.23 * recoil
   })
   vanes?.forEach((wing, j) => {
     const side = j ? 1 : -1
-    wing.rotation.x = -0.38 * wind + 0.56 * recoil - 0.19 * rebound
+    wing.rotation.x = -0.38 * wind + 0.56 * recoil - 0.19 * rebound - 0.31 * settle
     wing.rotation.y = side * (0.37 * Math.sin(t * 9) + 0.84 * wind - 0.82 * strike)
     wing.rotation.z = side * (0.15 + 0.18 * Math.cos(t * 5) + 0.66 * wind - 0.38 * stress)
   })
   arms?.forEach((arm, j) => {
     const side = j ? 1 : -1
+    arm.rotation.y =
+      side *
+      (fan
+        ? 0.52 * wind - 0.29 * spring
+        : slam
+          ? 0.32 * wind - 0.24 * settle
+          : mortar
+            ? 0.18 * wind
+            : 0.21 * wind - 0.18 * recoil)
     // Mortar tubes recoil when the shell leaves, before the marked impact.
     if (mortar) {
       const launch = c ? pulse(c.elapsed - c.wind, 0.05, 0.39) : 0
@@ -188,6 +246,7 @@ export function animateEnemy(r, e, t, dt, travel) {
     arm.rotation.x =
       -(lift * wind + release * strike) -
       0.42 * recoil +
+      (slam ? 0.47 : 0.21) * settle +
       0.17 * Math.cos(t * 3 + j) * (1 - loaded) +
       stress * 0.36
     arm.rotation.z =
