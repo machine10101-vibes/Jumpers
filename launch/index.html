@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#090c14" />
+    <title>Jumpers — Download &amp; play</title>
+    <meta
+      name="description"
+      content="Meet the nine Jumpers. Download the single-player 3D action roguelike for Windows or Android, or play in your browser."
+    />
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="mark" viewBox="0 0 48 45">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M0 24 24 1l24 23-24-10zM5 36l19-17 19 17-19-7zM17 42l7-9 7 9z"
+        />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="get" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+    </svg>
+    <div class="shell">
+      <div class="sky" aria-hidden="true"></div>
+      <canvas id="horizon" aria-hidden="true"></canvas>
+      <div class="shade"></div>
+      <header>
+        <div class="brand">
+          <svg><use href="#mark" /></svg>JUMPERS
+        </div>
+        <div class="actions">
+          <button
+            id="sound"
+            title="Toggle ambient sound"
+            aria-label="Ambient sound"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 26 24">
+              <path d="M2 10v4m5-8v12m5-15v18m5-15v12m5-9v6" />
+              <path class="off" d="M3 2l20 20" stroke-width="2.5" />
+            </svg>
+          </button>
+          <i></i>
+          <button id="login">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="7.5" r="4" />
+              <path d="M4.5 21v-2a7.5 5.5 0 0 1 15 0v2Z" /></svg
+            >Log in
+          </button>
+        </div>
+      </header>
+      <main>
+        <section class="copy">
+          <div class="eyebrow"><span class="slashes"></span> 3D ACTION ROGUELIKE</div>
+          <h1>JUMPERS</h1>
+          <p>
+            Nine pilots. Six worlds. One way out.<br />Fight the guardians and find the next gate.
+          </p>
+          <div class="downloads">
+            <a
+              class="win"
+              href="./Jumpers.exe"
+              download="Jumpers.exe"
+              aria-label="Download Jumpers for Windows, EXE"
+            >
+              <svg viewBox="0 0 32 32" class="os">
+                <path
+                  d="M1 5 14 3v12H1zm15-2.3L31 .5V15H16zM1 17h13v12L1 27zm15 0h15v14.5L16 29.3Z"
+                />
+              </svg>
+              <span><small>DOWNLOAD FOR</small>Windows</span
+              ><svg class="get"><use href="#get" /></svg
+            ></a>
+            <a
+              class="android"
+              href="./Jumpers.apk"
+              download="Jumpers.apk"
+              aria-label="Download Jumpers for Android, APK"
+            >
+              <svg viewBox="0 0 36 32" class="os">
+                <path
+                  fill-rule="evenodd"
+                  d="M1 25C1 18.8 4 14 9 11L5 4.5Q4.2 3.1 6 2.8L10.8 10A20 20 0 0 1 25.2 10L30 2.8Q31.8 3.1 31 4.5L27 11C32 14 35 18.8 35 25ZM9.6 16.9a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4M26.4 16.9a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4"
+                />
+              </svg>
+              <span><small>DOWNLOAD FOR</small>Android</span
+              ><svg class="get"><use href="#get" /></svg
+            ></a>
+          </div>
+          <div class="links">
+            <a href="../" id="play"
+              ><svg viewBox="0 0 20 20">
+                <path d="M5 2 18 10 5 18Z" fill="currentColor" stroke="none" />
+              </svg>
+              Play in browser</a
+            >
+            <button id="requirements">Install guide</button>
+          </div>
+        </section>
+        <section class="deck" aria-label="Pilot showcase">
+          <div
+            class="rotate"
+            tabindex="0"
+            role="group"
+            aria-label="Drag to rotate the pilot or use left and right arrows to switch"
+          ></div>
+          <div id="no3d" hidden>Enable WebGL 2 for the 3D preview.</div>
+          <div class="switch">
+            <div class="selectPilot">
+              <button id="prev" aria-label="Previous pilot">
+                <svg><use href="#arrow" /></svg>
+              </button>
+              <div aria-live="polite">
+                <span id="role">GUNNER</span><strong id="name">STRIKER</strong>
+              </div>
+              <button id="next" aria-label="Next pilot">
+                <svg><use href="#arrow" /></svg>
+              </button>
+            </div>
+            <div id="dots"></div>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <div class="status"><b></b> AUTOMATIC GAME UPDATES</div>
+        <div class="rule"></div>
+        <span>WINDOWS X64 &nbsp; / &nbsp; ANDROID 8+</span>
+      </footer>
+    </div>
+    <dialog id="guide" class="pilotLogin">
+      <button class="pilotX" aria-label="Close">×</button>
+      <div class="pilotEyebrow">JUMPERS &nbsp; / &nbsp; GET STARTED</div>
+      <h2>Install guide</h2>
+      <strong>Windows 10 or 11 · x64</strong>
+      <p>
+        Save and run Jumpers.exe. It uses Microsoft Edge WebView2 and offers the Microsoft download
+        if the runtime is missing. The EXE has no verified publisher.
+      </p>
+      <strong>Android 8 or newer</strong>
+      <p>
+        Open Jumpers.apk and follow the Android installation prompts. This is a direct download
+        outside Google Play. Use an up-to-date Android System WebView with WebGL 2 support.
+      </p>
+      <strong>Updates and offline play</strong>
+      <p>
+        Each launch checks for a signed game update. Offline, play your last verified version or the
+        bundled game. A launcher upgrade requires a new download and your approval.
+      </p>
+      <p>
+        Profiles stay on the device and are separate in each browser or app. Clearing app data
+        removes them.
+      </p>
+      <a href="./SHA256SUMS.txt" class="hash">View download checksums ↗</a>
+    </dialog>
+    <script>
+      /*APP*/
+    </script>
+  </body>
+</html>
