@@ -135,6 +135,8 @@ export const items = [
   ['Scrap', 'Spent first at printers and cauldrons.', 'cube'],
 ]
 export const tierNames = ['Calm', 'Rising', 'Severe', 'Brutal', 'Frenzy', 'Chaos', 'Abyss']
+export const rageThreshold = 0.47
+export const enraged = (enemy) => enemy.hp < enemy.max * rageThreshold
 export function scale(seconds, stage, loops, mode) {
   let index = stage + loops * 5
   let pressure = (seconds / 110 + index * 0.642) * [0.68, 1, 1.38][mode]

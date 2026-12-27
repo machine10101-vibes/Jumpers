@@ -2,12 +2,13 @@ import { clearPath } from './terrain.js'
 import { tau } from './models.js'
 import { regions } from './world.js'
 import { lords } from './foes.js'
-import { items, tierNames, gear } from './rules.js'
+import { items, tierNames, gear, enraged, rageThreshold } from './rules.js'
 import { icon } from './icons.js'
 export const clock = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)].map((x) => String(x).padStart(2, '0')).join(':')
-const meter = (fraction, text = '') =>
-  '<i><u style="width:' +
+const meter = (fraction, text = '', style = '', trail = 0) =>
+  '<i class="' + style + '" style="background-image:linear-gradient(to right,#ffb866 ' +
+  Math.round(trail * 100) + '%, transparent 0)"><u style="width:' +
   Math.min(100, Math.max(0, fraction * 100)) +
   '%"></u><span>' +
   text +
@@ -90,8 +91,11 @@ export function draw(r) {
             task +
             '</div>',
         )
-        .join(''),
+        .join('') +
+      (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : ''),
   )
+  $('reward').hidden = !r.rewards.length || r.done
+  if (r.rewards.length) html('reward', (r.touch ? '' : '[ V ] ') + 'Upgrade ×' + r.rewards.length)
   const threat = r.incoming()
   const state = (style, title, hint) =>
     '<b class="' + style + '">' + title + '</b><span>' + hint + '</span>'
@@ -109,11 +113,15 @@ export function draw(r) {
     status = state('aiming', 'Aiming', (r.cast.i === 4 ? gear[r.activeGear] : r.k.skills[r.cast.i])[0])
   html('combat-state', status)
   $('boss').hidden = !boss || boss.hp <= 0
-  if (boss)
+  if (boss && boss.hp > 0) {
+    $('boss').style.setProperty?.('--rage', rageThreshold * 100 + '%')
+    const trail = boss.damageTrail
+    const lost = trail ? (trail.hp - boss.hp) * Math.max(0, 1 - (t - trail.t) / 0.44) : 0
     html(
       'boss',
-      meter(boss.hp / boss.max, Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.max) +
+      meter(boss.hp / boss.max, Math.ceil(boss.hp) + ' / ' + boss.max, '', (boss.hp + lost) / boss.max) +
         lords[stage] +
+        (enraged(boss) ? ' <b class="phase">Enraged</b>' : '') +
         '<small>' +
         (boss.cue
           ? { rail: 'RAIL BEAM', fan: 'VOLLEY', slam: 'GROUND BREAK' }[boss.cue.kind] +
@@ -121,25 +129,22 @@ export function draw(r) {
           : regions[stage][0]) +
         '</small>',
     )
+  }
   html(
     'vitals',
     r.k.name +
       ' &nbsp; Lv. ' +
       r.level +
       '<b>' +
-      (r.stealth > 0
-        ? 'Cloaked'
-        : r.boost > 0
-          ? 'Overclock'
-          : r.slow > 0
-            ? 'Chilled'
-            : r.burn > 0
-              ? 'Burning'
-              : r.swap
-                ? 'Siege'
-                : gear[r.activeGear][0]) +
+      (r.burn > 0 || r.slow > 0
+        ? [r.burn > 0 && 'Burn ' + Math.ceil(r.burn) + 's', r.slow > 0 && 'Frost ' + Math.ceil(r.slow) + 's']
+            .filter(Boolean).join(' · ')
+        : r.stealth > 0 ? 'Cloaked'
+        : r.boost > 0 ? 'Overclock'
+        : r.swap ? 'Siege' : gear[r.activeGear][0]) +
       '</b>' +
-      meter(r.hp / r.max, Math.ceil(r.hp) + ' / ' + r.max) +
+      meter(r.hp / r.max, Math.ceil(r.hp) + ' / ' + r.max, r.hp < r.max * 0.3 ? 'critical' : '',
+        (r.hp + r.lastLoss * Math.max(0, r.flash / 0.31)) / r.max) +
       meter(r.xp / r.need),
   )
   html(
@@ -155,7 +160,7 @@ export function draw(r) {
       ? (r.touch ? 'USE' : '[ E ]') + ' &nbsp; ' + r.action(obj)
       : '',
   )
-  html('feed', r.log.map((l) => l.text).join('<br>'))
+  html('feed', r.log.slice(r.touch ? -2 : -4).map((l) => l.text).join('<br>'))
   let age = t - r.started
   html(
     'intro',
@@ -227,10 +232,11 @@ export function draw(r) {
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
     c.fillRect(x - width / 2 - 2, y - 2, width + 4, 6 * s)
-    if (e.chip && t - e.chip.at < 0.46) {
-      const lost = (e.chip.hp - e.hp) * Math.min(1, (0.46 - t + e.chip.at) / 0.32)
-      c.fillStyle = '#ffefbf'
-      c.fillRect(x - width / 2, y, width * (e.hp + lost) / e.max, 3 * s)
+    if (e.damageTrail) {
+      const fade = Math.max(0, 1 - (t - e.damageTrail.t) / 0.41)
+      const delayed = e.hp + (e.damageTrail.hp - e.hp) * fade
+      c.fillStyle = '#fff3c1'
+      c.fillRect(x - width / 2, y, (width * delayed) / e.max, 3 * s)
     }
     c.fillStyle = e.elite === 2 ? '#7fffff' : e.elite ? '#ff7d39' : '#ff5360'
     c.fillRect(x - width / 2, y, (width * e.hp) / e.max, 3 * s)
@@ -239,14 +245,15 @@ export function draw(r) {
       c.fillStyle = a.locked ? '#ff446e' : '#ffe589'
       c.fillRect(x - width / 2, y + 5 * s, (width * a.elapsed) / (a.wind + a.lock), 2.4 * s)
     }
-    if (e.elite) text(x, y - 5, e.elite === 1 ? 'Cinder' : 'Frost', '#ffe9bc', 13)
+    if (e.elite) text(x, y - 5, (e.trial ? '◆ Summit ' : '') +
+      (e.elite === 1 ? 'Cinder' : 'Frost'), e.trial ? '#ffd15c' : '#ffe9bc', 13)
   }
   for (let n of r.numbers) {
     let q = project(n.p)
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
-      const drift = (n.crit ? -1 : 1) * (19 + (0.72 - n.life) * 33)
+      const drift = n.lane * (22 + 34 * Math.sqrt(1 - n.life / 0.72))
       const label = (n.crit ? 'CRIT ' : '') + n.dmg + (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
       text(q[0] + drift * s, q[1] - (n.crit ? 39 : 17) * s, label,
         n.crit ? '#ffdd55' : 'white', (n.crit ? 22 : 18) * (1 + 0.32 * pop ** 2))
@@ -259,7 +266,7 @@ export function draw(r) {
     c.save()
     c.translate(w * 0.5 + Math.sin(a) * w * 0.385, h * 0.5 - Math.cos(a) * h * 0.302)
     c.rotate(a)
-    c.fillStyle = e.boss ? '#ff5840' : '#ffca70'
+    c.fillStyle = e.boss ? '#ff5840' : e.trial ? '#ffe13f' : '#ffca70'
     c.beginPath()
     c.moveTo(0, -7 * s)
     c.lineTo(5 * s, 5 * s)
@@ -282,6 +289,24 @@ export function draw(r) {
     c.lineTo(x + Math.cos(a) * 16 * s, y + Math.sin(a) * 16 * s)
   }
   c.stroke()
+  if (r.confirm && t - r.confirm.t < 0.19 && !r.done) {
+    const f = (t - r.confirm.t) / 0.19
+    const { rank } = r.confirm
+    c.save()
+    c.globalAlpha = 1 - f * f
+    c.strokeStyle = rank === 3 ? '#ff6652' : rank === 2 ? '#ffdd55' : '#ffffff'
+    c.lineWidth = (rank === 1 ? 1.9 : 3) * s
+    const inner = (9 + 6 * f) * s
+    const outer = inner + (rank === 1 ? 4 : 8) * s
+    c.beginPath()
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        c.moveTo(x + a * inner, y + b * inner)
+        c.lineTo(x + a * outer, y + b * outer)
+      }
+    c.stroke()
+    c.restore()
+  }
   if (r.cast && !r.cast.released) {
     const f = r.cast.elapsed / r.cast.wind
     c.strokeStyle = '#57ffff'
@@ -323,11 +348,15 @@ export function draw(r) {
   }
   c.shadowBlur = 0
   if (r.flash > 0) {
-    let g = c.createRadialGradient(x, y, h * 0.24, x, y, w * 0.56)
+    // Draw in normalized screen space so the flash follows all four edges.
+    c.save()
+    c.scale(w, h)
+    let g = c.createRadialGradient(0.5, 0.5, 0.27, 0.5, 0.5, 0.7)
     g.addColorStop(0, '#ff000000')
     g.addColorStop(1, 'rgba(255,28,18,' + r.flash * 2 + ')')
     c.fillStyle = g
-    c.fillRect(0, 0, w, h)
+    c.fillRect(0, 0, 1, 1)
+    c.restore()
     if (r.hitBearing != null) {
       const bearing = r.hitBearing - r.yaw - Math.PI / 2
       c.save()

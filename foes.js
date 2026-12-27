@@ -30,15 +30,19 @@ export function beast(type, stage, elite) {
     for (const sign of sides) {
       orb(p, fire, sign * 0.242, 0.071, 1.002, 0.126, 0.085, 0.043, 0, sign * 0.21, sign * 0.22)
       rod(p, l, V(sign * 0.15, 0.054, 1.058), V(sign * 0.282, 0.081, 1.045), 0.022, 1.4)
-      rod(p, d, V(0.188 * sign, -0.152, 0.844), V(0.368 * sign, -0.305, 1.197), 0.091, 0.88)
+      const jaw = group(p, sign * 0.188, -0.152, 0.844)
+      p.userData.jaws ??= []
+      p.userData.jaws.push(jaw)
+      rod(jaw, d, V(), V(0.18 * sign, -0.153, 0.353), 0.091, 0.88)
       rod(
-        p,
+        jaw,
         '#ffe1b4',
-        V(0.368 * sign, -0.305, 1.197),
-        V(0.132 * sign, -0.245, 1.411),
+        V(0.18 * sign, -0.153, 0.353),
+        V(-0.056 * sign, -0.093, 0.567),
         0.088,
         0.075,
       )
+      bake(jaw)
     }
     for (let j = 0; j < 4; j++)
       rock(p, j === 0 ? '#f3d199' : d, 0, 0.637 - j * 0.041, 0.231 - 0.3 * j, 0.056, 0.083, 0.231)
