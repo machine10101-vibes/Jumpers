@@ -1,4 +1,4 @@
-import { LIMIT, START, gateSite, clearPath } from './terrain.js'
+import { LIMIT, START, gateSite, clearPath, obstacles } from './terrain.js'
 import {
   animatePads,
   buildRoutes,
@@ -6,7 +6,7 @@ import {
   launch,
   scatterLoot,
   openSite,
-  pillars,
+  updateStations,
 } from './traversal.js'
 import { animateEnemy, fall, impact, hurt, tintPilot } from './impact.js'
 import { collapse, locomotion } from './motion.js'
@@ -80,6 +80,7 @@ export class Run {
     if (this.scene) dispose(this.scene)
     this.scene = new T.Scene()
     landscape(this.scene, this.stage)
+    this.obstacles = obstacles(this.stage)
     this.burstLight = new T.PointLight('#ffffff', 0, 8, 1.65)
     this.scene.add(this.burstLight)
     this.model = pilot(this.id, this.alt)
@@ -142,9 +143,6 @@ export class Run {
     if (this.stage === 4)
       for (let s of [-1, 1]) this.add('Prong', this.gate.x + s * 4.7, this.gate.z)
     buildRoutes(this)
-    this.add('Chest', -3, START - 7)
-    this.add('Market', 5, START - 6)
-    this.add('Drone', -8, START - 3)
     // Preserve a reliable crafting stop near the middle of every run.
     types.slice(3).forEach((type, i) => {
       const cx = [-15, 15, 14, -14][i],
@@ -160,6 +158,7 @@ export class Run {
       this.add(type, cx, cz)
     })
     scatterLoot(this)
+    updateStations(this)
     for (let d of this.drones) {
       d.model = station('Drone')
       this.scene.add(d.model)
@@ -170,10 +169,18 @@ export class Run {
     if (this.stage === 5) this.activate()
     this.bar()
   }
-  bar() {
+  labelControls() {
     const labels = this.touch
       ? ['Fire', 'Alt', 'Move', 'Skill', 'Gear']
       : ['M1', 'M2', 'Shift', 'R', 'Q']
+    // Retain the original buttons and pointer captures when input changes.
+    this.$('bar')
+      .querySelectorAll('kbd')
+      .forEach((el, i) => {
+        el.textContent = labels[i]
+      })
+  }
+  bar() {
     let slots = [...this.k.skills, gear[this.activeGear]]
     this.$('bar').innerHTML = slots
       .map(
@@ -186,11 +193,10 @@ export class Run {
           desc +
           '">' +
           icon(svg) +
-          '<label></label><kbd>' +
-          labels[i] +
-          '</kbd></button>',
+          '<label></label><kbd></kbd></button>',
       )
       .join('')
+    this.labelControls()
     this.labels = [...this.$('bar').querySelectorAll('label')]
   }
   add(type, x, z, model = station(type)) {
@@ -299,7 +305,8 @@ export class Run {
     const spend = () => {
       this.gold -= cost
       o.used = true
-      dispose(o.model)
+      // Stations share geometry. Release it when the region is unloaded.
+      o.model.visible = false
       this.puff(o.p, '!#ffcb55')
     }
     const pick = (title, arr, fn) =>
@@ -419,7 +426,11 @@ export class Run {
       for (let j = 0; j < 12; j++) {
         x = clamp(this.p.x + Math.sin(a + j * 2.4) * r)
         z = clamp(this.p.z + Math.cos(a + j * 2.4) * r)
-        if (dist(this.p, { x, z }) > 12 && pillars.every((p) => dist({ x, z }, p) > 2)) break
+        if (
+          dist(this.p, { x, z }) > 12 &&
+          this.obstacles.every((p) => dist({ x, z }, p) > p.radius + 1)
+        )
+          break
       }
     }
     x = clamp(x)
@@ -900,10 +911,6 @@ export class Run {
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
     this.guard.visible = this.id === 7 && this.dash > 0
-    if (this.guard.visible) {
-      const age = this.t - (this.guard.userData.lastBlock ?? -1)
-      this.guard.scale.setScalar(1.18 + 0.27 * Math.max(0, 1 - age / 0.21))
-    }
     if (!this.flight && !this.air && k('Space')) {
       const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
       if (pad) launch(this, pad)
@@ -956,13 +963,13 @@ export class Run {
     this.p.x = clamp(this.p.x)
     this.p.z = clamp(this.p.z)
     if (!flying) {
-      for (const { x, z } of pillars) {
+      for (const { x, z, radius } of this.obstacles) {
         const dx = this.p.x - x,
           dz = this.p.z - z,
           d = Math.hypot(dx, dz)
-        if (d < 1.52) {
-          this.p.x = x + (d ? dx / d : 1) * 1.52
-          this.p.z = z + (d ? dz / d : 0) * 1.52
+        if (d < radius) {
+          this.p.x = x + (d ? dx / d : 1) * radius
+          this.p.z = z + (d ? dz / d : 0) * radius
         }
       }
     }
@@ -977,6 +984,10 @@ export class Run {
         if (!this.air) this.jump = 0
       }
       this.p.y = y + this.air
+    }
+    if (this.guard.visible) {
+      const age = this.t - (this.guard.userData.lastBlock ?? -1)
+      this.guard.scale.setScalar(1.18 + 0.27 * Math.max(0, 1 - age / 0.21))
     }
     this.shade.position.set(this.p.x, y + 0.044, this.p.z)
     this.model.root.rotation.y = Math.PI - this.yaw
@@ -1003,11 +1014,12 @@ export class Run {
     this.followDistance += (distance - this.followDistance) * (1 - Math.exp(-dt * 9))
     let gap = this.followDistance
     // Pull the camera forward when a masonry support would hide the player.
-    for (const { x, z } of pillars) {
+    for (const { x, z, radius } of this.obstacles) {
+      if (Math.abs(x - focus.x) > gap + radius || Math.abs(z - focus.z) > gap + radius) continue
       let rel = focus.clone().sub(V(x, focus.y, z)),
         along = rel.dot(view)
-      if (along > 0 && along < gap + 1 && rel.addScaledVector(view, -along).length() < 1.43)
-        gap = Math.max(1.48, along - 1.52)
+      if (along > 0 && along < gap + radius && rel.addScaledVector(view, -along).length() < radius)
+        gap = Math.max(1.48, along - radius)
     }
     // Trace the full boom. Testing only the lens misses a crest in between.
     for (let d = 1.4; d <= gap; d += 0.42) {
@@ -1056,6 +1068,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    updateStations(this)
     animatePads(this)
     tintPilot(this)
     for (let i = 0; i < 5; i++) this.cd[i] = Math.max(0, this.cd[i] - dt)
@@ -1072,6 +1085,16 @@ export class Run {
         this.buffer.delete(i)
     }
     if (!inFlight && this.cast) animatePilot(this, 0)
+    // Retire stragglers left several hills behind. Keep bosses and
+    // committed attacks alive and never award a kill for travelling.
+    if (this.spawnIn <= 0) {
+      this.enemies = this.enemies.filter((e) => {
+        if (e.boss || e.cue || e.hp <= 0 || dist(this.p, e.p) < 128) return true
+        dispose(e.m)
+        dispose(e.shade)
+        return false
+      })
+    }
     if (this.spawnIn <= 0 && this.enemies.length < (this.mods[0] ? 34 : 20)) {
       this.spawnIn = Math.max(1.17, 3.55 - this.stats.pressure * 0.21) * (this.boss ? 0.73 : 1)
       for (let n = 0; n < (this.mods[0] ? 2 : 1); n++) this.spawn(ri(3))

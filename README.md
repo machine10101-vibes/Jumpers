@@ -16,7 +16,7 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 
 ## Controls
 
-| Action | Desktop | Touch in landscape |
+| Action | Desktop | Touch |
 | --- | --- | --- |
 | Look | Mouse or drag | Drag the playfield |
 | Move and sprint | WASD, hold F to sprint | Left stick, push fully to sprint |
@@ -28,6 +28,8 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Read terrain map | M | Pause → Terrain map |
 | Take a cyan launch pad | Space or E | Up arrow or Use |
 | Pause and inspect build | P or Tab | Pause icon |
+
+Desktop play supports landscape, square and portrait windows. Resize during a run to adjust the view. On touchscreen computers the controls follow the last input, so a mouse click or keypress returns to desktop controls.
 
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
 
@@ -61,7 +63,14 @@ The scrapper converts up to ten copies of one item into scrap. A printer exchang
 
 ## Exploring the regions
 
-Each region spans about 135 m on a side, three times the original ground area. Climb on foot or use the six cyan launch pads to cross ravines and reach the high ground. You can fire in flight. Each golden summit cache offers a free item and summons two elites when opened.
+Each region spans about 302 m on a side (91,260 m²). Climb on foot or use the 24 cyan launch pads to follow the outer ridges or cross the center. Each route has a return pad. You can fire in flight. Each of the three golden summit caches offers a free item and summons two elites when opened.
+
+- Driftwood Basin has shallow winding channels and wooded hills.
+- Ember Shelf has sandstone mesas, dunes and a deep diagonal canyon.
+- Glass Tundra has intersecting ice valleys and snow-covered ridges.
+- Ion Depths has octagonal reactor decks and four radial trenches.
+- Vesper Fields has curling ridges and gullies lined with giant lantern flowers.
+- The Hollow Moon has overlapping impact craters and fractured columns.
 
 The read-only map shows elevation, launch pads and your position. The gate moves between five possible clearings each visit. Scout for the red-orange particles rising above it. There are no waypoints or gate markers.
 

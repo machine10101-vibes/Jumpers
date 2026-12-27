@@ -29,8 +29,7 @@ body {
 #overlay,
 main,
 #hud,
-#modal,
-#rotate {
+#modal {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -586,8 +585,7 @@ h3 {
   top: 4%;
   pointer-events: auto;
 }
-#modal,
-#rotate {
+#modal {
   display: grid;
   place-items: center;
   background: #080916bf;
@@ -634,7 +632,6 @@ article svg {
   color: #ffbd75;
   margin-right: 0.56rem;
 }
-#rotate,
 #touch {
   display: none;
 }
@@ -693,24 +690,6 @@ article svg {
   background: #fffc;
   border-radius: 50%;
 }
-@media (max-aspect-ratio: 1/1) {
-  #rotate {
-    display: grid;
-    text-align: center;
-    font-size: 4rem;
-    background: #16121efc;
-  }
-}
-@media (max-aspect-ratio: 15/10) {
-  #roster,
-  #options {
-    top: 21%;
-  }
-  #ready {
-    bottom: 10%;
-  }
-}
-
 #pause svg {
   width: 1.24rem;
   height: 1.24rem;
@@ -1215,7 +1194,7 @@ header button,
   #roster,
   #options {
     bottom: auto;
-    top: 14%;
+    top: max(12%, calc(50% - 21rem));
     min-height: 42rem;
   }
 }
@@ -1361,4 +1340,315 @@ article:has(.atlas) button {
   margin: 1rem 1.8% 0 0;
   text-align: center;
   white-space: nowrap;
+}
+
+/* Keep both hangar panels usable even when the browser is zoomed in. */
+#options,
+#options * {
+  touch-action: pan-y;
+}
+#options {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+/* The pilot occupies the top of a split-screen or upright window.
+   Keep this breakpoint in sync with frameCamera. */
+@media (max-aspect-ratio: 11/10) {
+  :root {
+    font-size: clamp(10px, min(1.8vw, 1.28vh), 22px);
+  }
+  main {
+    background: linear-gradient(
+      #08081790,
+      transparent 12%,
+      transparent 38%,
+      #080614cc 54%,
+      #070614ef
+    );
+  }
+  header {
+    top: 1.6%;
+    left: 3%;
+    right: 3%;
+  }
+  header button,
+  #sound {
+    font-size: 1.2rem;
+    padding: 0.58rem 0.85rem;
+  }
+  #roster,
+  #options {
+    top: 43%;
+    bottom: max(9%, calc(1.8% + 4.6rem));
+    min-height: 0;
+  }
+  #roster {
+    left: 3%;
+    width: 58%;
+    display: flex;
+    flex-direction: column;
+  }
+  #roster > * {
+    flex: none;
+  }
+  #roster #details {
+    flex: 1 1 auto;
+    min-height: 7rem;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  #options {
+    right: 3%;
+    width: 34%;
+  }
+  #portraits {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+  #portraits button,
+  #portraits button:first-child {
+    grid-column: auto;
+    height: min(6.4vh, 6.1vw);
+  }
+  #title h2 {
+    font-size: 1.85rem;
+  }
+  .tabs button {
+    padding: 0.5rem 0.22rem;
+  }
+  #details .row p {
+    font-size: 1.13rem;
+  }
+  #mods button {
+    padding: 0.5rem;
+  }
+  #info {
+    height: auto;
+    min-height: 3.1rem;
+  }
+  #modes {
+    margin: 0.6rem 0;
+  }
+  #ready {
+    display: contents;
+  }
+  #start {
+    position: absolute;
+    left: 50%;
+    bottom: 1.8%;
+    transform: translateX(-50%);
+    width: min(49vw, 24rem);
+    padding: 0.55rem;
+  }
+  .rotate {
+    position: absolute;
+    bottom: 58%;
+    left: 3%;
+    pointer-events: none;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px black;
+  }
+  #gold,
+  .touch #gold,
+  #squad,
+  #vitals {
+    left: 3%;
+  }
+  #gold,
+  .touch #gold,
+  #clock,
+  #pause,
+  .touch #pause,
+  #bag {
+    top: 2%;
+  }
+  #pause,
+  .touch #pause {
+    left: calc(3% + 11rem);
+    padding: 0.64rem;
+  }
+  #clock,
+  #objective,
+  #bar {
+    right: 3%;
+  }
+  #bag {
+    left: calc(3% + 15rem);
+    width: calc(94% - 30rem);
+    height: auto;
+  }
+  #bag div {
+    width: min(2.8rem, calc(10% - 0.2rem));
+    height: auto;
+    aspect-ratio: 1;
+  }
+  #objective,
+  .touch #objective,
+  #squad {
+    top: calc(2% + 6.5rem);
+  }
+  #boss {
+    top: calc(2% + 5rem);
+    width: 42%;
+    left: 29%;
+  }
+  #bar button {
+    height: 4rem;
+    width: 4rem;
+  }
+  #bar,
+  .touch #bar {
+    bottom: 4%;
+  }
+  #vitals,
+  .touch #vitals {
+    bottom: 4%;
+    max-width: 38%;
+  }
+  #feed,
+  .touch #feed {
+    left: 3%;
+    bottom: 15%;
+    max-width: 56%;
+  }
+  #intro {
+    width: 90%;
+  }
+  #prompt {
+    width: max-content;
+    max-width: 74%;
+  }
+  article,
+  article:has(.atlas) {
+    max-width: 94vw;
+  }
+  .atlas {
+    grid-template-columns: 58% 1fr;
+    gap: 1.25rem;
+  }
+  article button {
+    min-height: 3rem;
+  }
+}
+@media (max-aspect-ratio: 11/10) and (max-width: 620px) {
+  #roster,
+  #options {
+    padding: 0.42rem;
+  }
+  #title {
+    gap: 0.45rem;
+  }
+  #title small {
+    letter-spacing: 0;
+  }
+  .line {
+    margin: 0;
+  }
+  header {
+    gap: 0.3rem;
+  }
+  header button,
+  #sound {
+    padding: 0.55rem 0.48rem;
+    font-size: 1.08rem;
+  }
+  #help b {
+    display: none;
+  }
+  h1 {
+    font-size: 1.8rem;
+  }
+  #modes {
+    gap: 0.18rem;
+  }
+  #modes button {
+    min-width: 0;
+    height: 3.5rem;
+    padding: 0.15rem;
+  }
+  #modes svg {
+    width: 100%;
+    height: 2.75rem;
+  }
+  #mods button {
+    gap: 0.4rem;
+    padding: 0.48rem;
+  }
+  #mods button:after {
+    display: none;
+  }
+  #mods svg {
+    display: none;
+  }
+  .row kbd {
+    font-size: 1rem;
+  }
+  .row {
+    gap: 0.52rem;
+  }
+  .icon {
+    width: 2.8rem;
+    height: 2.8rem;
+  }
+  #bag {
+    left: 3%;
+    top: calc(2% + 3.7rem);
+    width: calc(94% - 15rem);
+  }
+  #boss {
+    top: calc(2% + 8rem);
+    left: 4%;
+    width: 51%;
+  }
+  #squad {
+    top: calc(2% + 13rem);
+  }
+  #feed,
+  .touch #feed {
+    bottom: 29%;
+  }
+  #vitals,
+  .touch #vitals {
+    bottom: calc(4% + 7rem);
+    max-width: calc(92% - 13rem);
+  }
+  #bar,
+  .touch #bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  #touch button,
+  #touch button:last-child {
+    bottom: calc(4% + 7rem);
+  }
+  #touch button:last-child {
+    right: calc(4% + 6.4rem);
+    padding: 0;
+  }
+  #stick {
+    bottom: calc(4% + 13rem);
+  }
+  #prompt {
+    bottom: 37%;
+  }
+  .atlas {
+    grid-template-columns: 1fr;
+  }
+  .atlas canvas {
+    max-width: min(100%, 49vh);
+    justify-self: center;
+  }
+  .atlas aside strong {
+    display: none;
+  }
+  .altitude {
+    margin: 0 0 0.7rem;
+  }
+  .atlas .key {
+    grid-template-columns: 1fr 1fr;
+    padding: 0.6rem 0;
+  }
+  article:has(.atlas) h2 {
+    text-align: center;
+  }
 }

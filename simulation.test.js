@@ -20,7 +20,7 @@ function game(id = 0) {
   }
   return new Run(
     { id, mode: 1, equip: 0, mods: [] },
-    { cam: new T.PerspectiveCamera(63, 16 / 9, 0.05, 240), $: () => el, tone: noop, popup: noop },
+    { cam: new T.PerspectiveCamera(63, 16 / 9, 0.05, 680), $: () => el, tone: noop, popup: noop },
   )
 }
 test('gate waits for both requirements, then planet and moon routes work', () => {
@@ -466,13 +466,13 @@ test('the lance finisher connects once if the tip has already passed a close ene
   assert.equal(behind.hp, behind.max)
 })
 
-test('expanded regions have 3x the playable area, walkable grades and level gate arenas', () => {
-  assert.ok(Math.abs((2 * LIMIT) ** 2 - 3 * 78 ** 2) < 1e-7)
+test('expanded regions have 5x the previous playable area, walkable grades and level gate arenas', () => {
+  assert.ok(Math.abs((2 * LIMIT) ** 2 - 5 * (78 * Math.sqrt(3)) ** 2) < 1e-7)
   for (let i = 0; i < 6; i++) {
     let lo = Infinity,
       hi = -Infinity
-    for (let x = -67; x <= 67; x += 2)
-      for (let z = -67; z <= 67; z += 2) {
+    for (let x = -LIMIT; x <= LIMIT; x += 1)
+      for (let z = -LIMIT; z <= LIMIT; z += 1) {
         const y = height(x, z, i)
         lo = Math.min(lo, y)
         hi = Math.max(hi, y)
@@ -482,7 +482,7 @@ test('expanded regions have 3x the playable area, walkable grades and level gate
         ])
           assert.ok(Math.abs(height(u, v, i) - y) < 1.2)
       }
-    assert.ok(hi - lo > 17)
+    assert.ok(hi - lo > 38)
     for (const [x, z] of clearings(i)) {
       const y = height(x, z, i)
       for (let a = 0; a < 2 * Math.PI; a += 0.13) {
@@ -534,7 +534,33 @@ test('ridges screen each gate at spawn while high ground reveals its sparks', ()
   }
 })
 
-test('all 36 launches clear the ground, and both summit caches reward exactly once per region', () => {
+test('the launch network in every region connects nine stops with return trips', () => {
+  for (let i = 0; i < 6; i++) {
+    const { pads } = routes(i)
+    const stops = new Map(pads.map(({ to }) => [to.join(','), to]))
+    assert.equal(stops.size, 9)
+    const edges = new Map([...stops.keys()].map((key) => [key, new Set()]))
+    for (const {
+      from: [x, z],
+      to,
+    } of pads) {
+      const near = [...stops].filter(([, [u, v]]) => Math.hypot(x - u, z - v) < 19)
+      assert.equal(near.length, 1)
+      const key = near[0][0]
+      assert.notEqual(key, to.join(','))
+      edges.get(key).add(to.join(','))
+    }
+    const seen = new Set(['0,' + START])
+    for (const start of seen)
+      for (const end of edges.get(start)) {
+        assert.ok(edges.get(end).has(start))
+        seen.add(end)
+      }
+    assert.equal(seen.size, stops.size)
+  }
+})
+
+test('all 144 launches clear the ground, and all summit caches reward exactly once per region', () => {
   const r = game(4)
   for (let i = 0; i < 6; i++) {
     if (i) {
@@ -542,8 +568,13 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
       r.enter()
     }
     assert.equal(r.p.z, START)
-    assert.equal(r.pads.length, 6)
-    assert.ok(r.objects.length >= 45)
+    assert.equal(r.pads.length, 24)
+    const loot = r.objects.filter((o) => ['Chest', 'Drone', 'Market', 'Shrine'].includes(o.type))
+    assert.ok(loot.length >= 100)
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        assert.ok(loot.some((o) => x * o.p.x > 75 && z * o.p.z > 75))
+      }
     for (const { p } of r.objects) {
       assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) <= LIMIT)
       assert.equal(p.y, r.ground(p.x, p.z))
@@ -557,6 +588,8 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
         r.keys.clear()
       }
       assert.ok(r.flight)
+      assert.ok(r.flight.duration < 2.5 && r.flight.lift < 40)
+      assert.ok(r.objects.every((o) => o.p.distanceTo(pad.goal) > 3))
       for (let j = 0; r.flight && j < 150; j++) {
         r.move(0.02)
         assert.ok(r.p.y >= r.ground(r.p.x, r.p.z) - 1e-5)
@@ -565,7 +598,7 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
       assert.ok(r.p.distanceTo(pad.goal) < 1e-6)
     }
     const caches = r.objects.filter((o) => o.type === 'Cache')
-    assert.equal(caches.length, 2)
+    assert.equal(caches.length, 3)
     for (const cache of caches) {
       const before = r.inv[cache.reward],
         enemies = r.live.length
@@ -578,7 +611,7 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
     }
     for (const x of [-1, 1])
       for (const z of [-1, 1]) {
-        r.p.set(x * 70, 0, z * 70)
+        r.p.set(x * (LIMIT + 5), 0, z * (LIMIT + 5))
         r.move(0.02)
         assert.equal(r.p.x, x * LIMIT)
         assert.equal(r.p.z, z * LIMIT)
@@ -740,4 +773,37 @@ test('both Foundry cannons, Bulldoze and the Arc mine leave finite effects that 
   }
   advance(r, 1.1)
   assert.equal(r.fx.length, 0)
+})
+
+test('changing input labels keeps the current combat buttons and cooldown display', () => {
+  const hints = Array.from({ length: 5 }, () => ({ textContent: '' }))
+  const bar = {
+    querySelectorAll: (selector) => {
+      assert.equal(selector, 'kbd')
+      return hints
+    },
+  }
+  const r = game()
+  r.$ = (id) => {
+    assert.equal(id, 'bar')
+    return bar
+  }
+  r.cd[3] = 8
+  const skill = r.labels[3]
+  skill.textContent = '8'
+  r.touch = true
+  r.labelControls()
+  assert.deepEqual(
+    hints.map((el) => el.textContent),
+    ['Fire', 'Alt', 'Move', 'Skill', 'Gear'],
+  )
+  r.touch = false
+  r.labelControls()
+  assert.deepEqual(
+    hints.map((el) => el.textContent),
+    ['M1', 'M2', 'Shift', 'R', 'Q'],
+  )
+  assert.equal(r.cd[3], 8)
+  assert.equal(r.labels[3], skill)
+  assert.equal(skill.textContent, '8')
 })

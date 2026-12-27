@@ -1,4 +1,4 @@
-import { LIMIT, rimDistance } from './terrain.js'
+import { LIMIT, rimDistance, groves } from './terrain.js'
 import * as T from 'three'
 import { V, tau, sides, mesh, group, bake, orb, hoop, rod, cyl, box, rock } from './models.js'
 const { cos, sin, PI, pow, sqrt } = Math
@@ -66,7 +66,7 @@ function rosette(s, x, y, z, size, n, rand, violet = false) {
 }
 
 function garden(g, s, h, rand) {
-  const border = (a, r, y) => polar(a, rimDistance(a, 13) + r - 60, y + 4)
+  const border = (a, r, y) => polar(a, rimDistance(a, 13) + r - 60, y * 2.3 - 3)
   const count = 8
   for (let j = 0; j < count; j++) {
     const angle = (u) => ((j + u - 0.32) * tau) / count
@@ -144,9 +144,9 @@ function garden(g, s, h, rand) {
     const a = angle(0)
     s.patch(35, 6, (u, v) => {
       const phi = a + u * 0.51,
-        r = rimDistance(phi, 14) * (1 - u) + 18 * u
+        r = rimDistance(phi, 14) * (1 - u) + 21 * u
       const w = (v - 0.5) * (1.45 + 7.4 * pow(1 - u, 3) + u * 1.57)
-      const p = polar(phi, r, 22.8 + 4.38 * sin(u * PI * 0.67) - 0.44 * sin(PI * v))
+      const p = polar(phi, r, 52 + 16.38 * sin(u * PI * 0.67) - 0.44 * sin(PI * v))
       p.x += cos(phi) * w
       p.z += sin(phi) * w
       return [p, pearl, 0.78 + 0.27 * sin(PI * v)]
@@ -158,16 +158,17 @@ function garden(g, s, h, rand) {
     }
   }
   for (const [y, r, c, t] of [
-    [26, 18.7, pearl, 0.092],
-    [25.59, 16.91, cyan, 0.019],
-    [26, 17.33, '#5b9579', 0.016],
+    [66, 21.7, pearl, 0.092],
+    [65.59, 19.91, cyan, 0.019],
+    [66, 20.33, '#5b9579', 0.016],
   ])
     hoop(g, c, 0, y, 0, r, t, PI / 2)
   for (let i = 0; i < 389; i++) {
-    let x = (rand() - 0.5) * 140,
-      z = (rand() - 0.5) * 140
+    let x = (rand() - 0.5) * (LIMIT + 4) * 2,
+      z = (rand() - 0.5) * (LIMIT + 4) * 2
     if (Math.abs(Math.hypot(x + 7, z) - 26) < 2.8 || Math.abs(Math.hypot(x - 22, z + 4) - 20) < 2.5)
       continue
+    if (h(x, z) < -4) continue
     const m = Math.max(Math.abs(x), Math.abs(z))
     rosette(s, x, h(x, z) - 0.08, z, (m > LIMIT ? 1.62 : 0.59) * (0.35 + rand()), 7, rand)
   }
@@ -265,8 +266,8 @@ function desert(g, s, h, rand) {
 }
 
 function furnace(g, glow) {
-  const distance = 105,
-    count = 22
+  const distance = LIMIT * Math.SQRT2 + 14,
+    count = Math.ceil((tau * distance) / 30)
   for (let i = 0; i < count; i++) {
     const a = (tau * i) / count
     const wall = group(g, ...polar(a, distance, 0).toArray())
@@ -304,7 +305,7 @@ function furnace(g, glow) {
     bake(wall)
   }
   for (let i = 0; i < 3; i++)
-    hoop(g, i === 1 ? '!#ff8837' : '#381424', 0, 28 + i * 1.32, 0, 41 - i * 3, 0.016, PI / 2)
+    hoop(g, i === 1 ? '!#ff8837' : '#381424', 0, 54 + i * 1.32, 0, 64 - i * 3, 0.016, PI / 2)
 }
 function moon(g, h, rand, glow) {
   for (let i = 0; i < 7; i++) {
@@ -340,8 +341,8 @@ function moon(g, h, rand, glow) {
     }
   }
   for (let j = 0; j < 94; j++) {
-    const x = (rand() - 0.5) * 142,
-      z = (rand() - 0.5) * 142
+    const x = (rand() - 0.5) * (LIMIT + 4) * 2,
+      z = (rand() - 0.5) * (LIMIT + 4) * 2
     for (let k = 0; k < 12; k++) {
       const dx = x + rand() * 3,
         dz = z + rand() * 2
@@ -361,51 +362,57 @@ export function landmarks(scene, i, h, glow) {
   if (i === 3) furnace(g, glow)
   const flower = i === 4 ? fields(g, s, h, rand, glow) : null
   if (i === 5) moon(g, h, rand, glow)
-  for (const x of [-26, -18, 18, 26])
-    for (const z of [-17, 17]) {
-      const y = h(x, z)
-      if (i === 4) flower(x, z, Math.abs(x) === 18 ? 8 : 12, true)
-      else if (!i) basin(g, s, x, y, z, 1.38, rand)
-      else if (i === 1) {
-        const k = x < 0 ? 1 : -1
-        cyl(g, dusk, x, y + 0.39, z, 1.28, 2.84, 0.85, 16)
-        cyl(g, pearl, x, y + 1.43, z, 1.21, 0.72, 0.96, 16)
-        hoop(g, gold, x, y + 1.87, z, 1, 0.054, PI / 2)
-        orb(g, '#997ea6', x, y + 1.69, z, 1, 1.1, 1)
-        if (Math.abs(x) === 26) transit(g, x + 4 * k, y + 3, z, 4.13, 0, 0)
-      } else {
-        const tint = i === 3 ? '!#ff9e29' : cyan
-        const height = i === 3 ? 7 : 4 + (Math.abs(x) === 18 ? 1 : 6)
-        box(
-          g,
-          i === 3 ? '#481b34' : '#19274d',
-          x,
-          y + height * 0.5 - 0.4,
-          z,
-          2.12,
-          height + 1.2,
-          2.12,
-        )
-        for (let j = 0; j < 4; j++) {
-          const a = PI * 0.5 * j
+  for (const site of groves(i)) {
+    const { x, z, size } = site
+    if (i === 4) flower(x, z, 13 * size, true)
+    else feature(g, x, h(x, z), z, i, size, rand)
+  }
+  if (i !== 2)
+    for (const x of [-26, -18, 18, 26])
+      for (const z of [-17, 17]) {
+        const y = h(x, z)
+        if (i === 4) flower(x, z, Math.abs(x) === 18 ? 8 : 12, true)
+        else if (!i) basin(g, s, x, y, z, 1.38, rand)
+        else if (i === 1) {
+          const k = x < 0 ? 1 : -1
+          cyl(g, dusk, x, y + 0.39, z, 1.28, 2.84, 0.85, 16)
+          cyl(g, pearl, x, y + 1.43, z, 1.21, 0.72, 0.96, 16)
+          hoop(g, gold, x, y + 1.87, z, 1, 0.054, PI / 2)
+          orb(g, '#997ea6', x, y + 1.69, z, 1, 1.1, 1)
+          if (Math.abs(x) === 26) transit(g, x + 4 * k, y + 3, z, 4.13, 0, 0)
+        } else {
+          const tint = i === 3 ? '!#ff9e29' : cyan
+          const height = i === 3 ? 7 : 4 + (Math.abs(x) === 18 ? 1 : 6)
           box(
             g,
-            tint,
-            x + 1.061 * cos(a),
-            y + height * 0.62,
-            z + 1.061 * sin(a),
-            0.043,
-            height * 0.67,
-            0.068,
-            0,
-            -a,
+            i === 3 ? '#481b34' : '#19274d',
+            x,
+            y + height * 0.5 - 0.4,
+            z,
+            2.12,
+            height + 1.2,
+            2.12,
           )
+          for (let j = 0; j < 4; j++) {
+            const a = PI * 0.5 * j
+            box(
+              g,
+              tint,
+              x + 1.061 * cos(a),
+              y + height * 0.62,
+              z + 1.061 * sin(a),
+              0.043,
+              height * 0.67,
+              0.068,
+              0,
+              -a,
+            )
+          }
+          box(g, tint, x, y + height + 0.4, z, 2.02, 0.41, 2.02)
+          box(g, '#161331', x, y + height + 1.03, z, 2.1, 0.91, 2.1)
+          glow(g, i === 3 ? '#ff5714' : '#29c0ff', x, y + height + 0.32, z, 7, 4)
         }
-        box(g, tint, x, y + height + 0.4, z, 2.02, 0.41, 2.02)
-        box(g, '#161331', x, y + height + 1.03, z, 2.1, 0.91, 2.1)
-        glow(g, i === 3 ? '#ff5714' : '#29c0ff', x, y + height + 0.32, z, 7, 4)
       }
-    }
   s.finish()
   bake(g)
   g.traverse((o) => {
@@ -450,8 +457,8 @@ function fields(g, s, h, rand, glow) {
     flower(p.x, p.z, 7 + rand() * 16, j % 3 === 0)
   }
   for (let j = 0; j < 243; j++) {
-    const x = (rand() - 0.5) * 139,
-      z = (rand() - 0.5) * 139
+    const x = (rand() - 0.5) * (LIMIT + 4) * 2,
+      z = (rand() - 0.5) * (LIMIT + 4) * 2
     rosette(
       s,
       x,
@@ -465,4 +472,198 @@ function fields(g, s, h, rand, glow) {
     if (j % 3 === 0) flower(x, z, 0.44 + rand() * 0.64, false)
   }
   return flower
+}
+
+// Distinct silhouettes provide bearings from the ground as well as in flight.
+// Their trunks, bases and rims share the collision sites from terrain.js.
+function feature(g, x, y, z, i, size, rand) {
+  const m = size
+  if (i === 0) {
+    // Split-trunk trees with tiered foliage and trailing vines.
+    cyl(g, '#333047', x, y + 4 * m, z, 0.98 * m, 12 * m, 0.54, 7)
+    for (let j = 0; j < 6; j++) {
+      const a = j * 2.4 + x,
+        d = (j ? 3 + rand() * 2 : 0) * m
+      const u = x + sin(a) * d,
+        v = z + cos(a) * d,
+        top = y + (j ? 8 + rand() * 4 : 14) * m
+      rod(g, '#423951', V(x, y + 4 * m, z), V(u, top, v), 0.53 * m, 0.38, 6)
+      rock(g, '#126161', u, top, v, 4.65 * m, 2.6 * m, 4.1 * m, 0, a, 0.14)
+      rock(
+        g,
+        j % 2 ? '#44a762' : '#77c64e',
+        u,
+        top + 1.16 * m,
+        v,
+        4.44 * m,
+        2.16 * m,
+        4.23 * m,
+        0,
+        a,
+        0.16,
+      )
+      rock(g, '#cddd54', u, top + 2.36 * m, v, 3.1 * m, 1.23 * m, 2.88 * m, 0, a, 0.12)
+      for (let k = 0; k < 3; k++) {
+        const px = u + sin(k + a) * 2.82 * m,
+          pz = v + cos(k + a) * 2.82 * m,
+          l = (1 + rand() * 4) * m
+        cyl(g, '#1a6255', px, top - l / 2, pz, 0.076 * m, l, 0.72, 4)
+        rock(g, '!#ffce4d', px, top - l, pz, 0.1 * m, 0.33 * m, 0.11 * m)
+      }
+    }
+  } else if (i === 1) {
+    // Sandstone spires with undercut caps and eroded mineral bands.
+    const lean = rand() - 0.5,
+      cap = 2.6 + rand() * 1.94
+    for (let j = 0; j < 9; j++) {
+      const w = (j === 7 ? cap : j === 8 ? cap * 0.84 : 2.2 + 0.36 * cos(j * 1.28 + x)) * m
+      const c = [
+        '#622e41',
+        '#863246',
+        '#c45232',
+        '#f28c50',
+        '#983635',
+        '#d96738',
+        '#7d2940',
+        '#b94831',
+        '#ffd080',
+      ][j]
+      cyl(
+        g,
+        c,
+        x + j * lean * m * 0.28,
+        y + (j * 2 - 0.72) * m,
+        z,
+        w,
+        2.33 * m,
+        0.84 + rand() * 0.25,
+        7,
+        0,
+        x + j * 0.132,
+        0.085 * lean,
+      )
+      if (j >= 3) {
+        const a = j * 2.4 + x
+        rock(
+          g,
+          c,
+          x + sin(a) * w * 0.66,
+          y + (j * 2 - 0.39) * m,
+          z + cos(a) * w * 0.62,
+          w * 0.76,
+          m * 1.46,
+          w * 0.59,
+          lean,
+          a,
+          0.18,
+        )
+      }
+    }
+  } else if (i === 2) {
+    // Translucent-looking ice blades with brilliant edges and dark cores.
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4 + z,
+        d = j ? 1.2 * m : 0,
+        height = (j ? 4 + rand() * 7 : 16) * m
+      const base = V(x + d * sin(a), y - 1.6, z + d * cos(a))
+      const tip = base.clone().add(V(2.1 * d * sin(a), height, 2.1 * d * cos(a)))
+      const shoulder = base.clone().lerp(tip, 0.77)
+      rod(g, j % 2 ? '#367cb1' : '#63c6e8', base, shoulder, 1.19 * m, 0.71, 5)
+      rod(g, '#c7efff', shoulder, tip, 0.85 * m, 0.01, 5)
+      rod(g, '!#90ffff', base.clone().add(V(0, 0, 0.92 * m)), tip, 0.066 * m, 0.31, 4)
+    }
+  } else if (i === 3) {
+    // Radiator fins around a vertical stack, glowing exhaust at the crown.
+    const h = 17 * m
+    cyl(g, '#29142f', x, y + h / 2 - 1, z, 2.35 * m, h + 2, 1, 8)
+    for (let j = 0; j < 8; j++) {
+      const a = (j * PI) / 4
+      box(
+        g,
+        '#7e3553',
+        x + sin(a) * 2.2 * m,
+        y + h * 0.45,
+        z + cos(a) * 2.2 * m,
+        1.01 * m,
+        h * 1.06,
+        0.48 * m,
+        0,
+        a,
+      )
+      box(
+        g,
+        '!#ff8b13',
+        x + sin(a) * 2.46 * m,
+        y + h * 0.6,
+        z + cos(a) * 2.46 * m,
+        0.16 * m,
+        h * 0.58,
+        0.09 * m,
+        0,
+        a,
+      )
+    }
+    for (let j = 0; j < 5; j++) {
+      cyl(
+        g,
+        j % 2 ? '!#ff7022' : '#42172b',
+        x,
+        y + h + j * 0.68 * m,
+        z,
+        (j % 2 ? 2.61 : 3.2) * m,
+        0.73 * m,
+        1,
+        12,
+      )
+    }
+    cyl(g, '!#ffdf77', x, y + h + 3.12 * m, z, 2.54 * m, 0.12 * m, 1, 12)
+  } else {
+    // Fractured lunar columns with suspended slabs above each fault.
+    const a = x * 0.4
+    for (let j = 0; j < 4; j++) {
+      const u = x + j * 0.5 * m * sin(a),
+        v = z + j * 0.5 * m * cos(a)
+      box(
+        g,
+        '#151c43',
+        u,
+        y + (1 + j * 5) * m,
+        v,
+        2.84 * m,
+        4.15 * m,
+        2.84 * m,
+        0,
+        a + j * 0.11,
+        j * 0.042,
+      )
+      box(
+        g,
+        j === 3 ? '!#edb456' : '!#6bdcfa',
+        u,
+        y + (3.06 + j * 5) * m,
+        v,
+        2.86 * m,
+        0.14 * m,
+        2.86 * m,
+        0,
+        a + j * 0.11,
+        j * 0.042,
+      )
+    }
+    for (let j = 0; j < 8; j++) {
+      const b = a + j * 2.4
+      rock(
+        g,
+        j % 3 ? '#334168' : '#626f96',
+        x + sin(b) * 5 * m,
+        y + (10 + j) * m,
+        z + cos(b) * 5 * m,
+        1.1 * m,
+        0.6 * m,
+        1.32 * m,
+        b,
+        a,
+      )
+    }
+  }
 }
