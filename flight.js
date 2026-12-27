@@ -5,7 +5,7 @@ import { glow } from './world.js'
 // Hitscan weapons leave the full path on the contact frame. A hot pulse
 // runs down that path while the wake cools, without adding travel latency.
 const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5 }
-const strip = new T.PlaneGeometry(1, 1, 48, 1)
+const strip = new T.PlaneGeometry(1, 1, 112, 1)
 const vertexShader = `
   uniform vec3 start, end, bend;
   uniform float width, age, noise;
@@ -61,7 +61,10 @@ const fragmentShader = `
       body=.52*pulse*halo;
     }
     if(profile!=0)core*=.56+.44*pulse;
-    float opacity=(core*.9+halo*(.42+pulse*.55)+wake+body)*(1.-age*age);
+    float echo=1.-smoothstep(.013,.071,abs(d-.55-.111*cos(29.*u-age*16.)));
+    float fleck=pow(.5+.5*cos(71.*u-43.*age),6.);
+    float thin=echo*(.12+.47*fleck)*smoothstep(-.061,.074,behind)*(1.-age);
+    float opacity=(core*.89+halo*(.33+pulse*.48)+wake+body+thin)*(1.-age*age);
     gl_FragColor=vec4(mix(tint,vec3(1.),min(1.,core*.85+.46*body)),opacity*smoothstep(.6,2.2,depth));
     #include <colorspace_fragment>
   }`
@@ -111,12 +114,26 @@ export function discharge(r, origin, end, color, size) {
     rod(o, color, V(), V(0.46 * side, 0, 0.31), 0.076, 0.02, 4)
     rod(o, color, V(), V(0, 0.27 * side, 0.49), 0.062, 0.01, 4)
   }
+  for (let j = 0; j < 6; j++) {
+    const a = (j * Math.PI) / 3
+    rod(
+      o,
+      j % 2 ? color : '!#fff6d1',
+      V(0.107 * Math.cos(a), 0.107 * Math.sin(a), 0.22),
+      V(0.25 * Math.cos(a), 0.25 * Math.sin(a), j % 2 ? 0.588 : 0.769),
+      0.021,
+      0.032,
+      4,
+    )
+  }
+  bake(o)
   const halo = glow(o, color.slice(1), 0, 0, 0.24, 2.25)
   r.fx.push({
     o,
     life: 0.105,
     update(f) {
-      o.scale.setScalar(size * (1 - f * f))
+      const pulse = size * (1 - f * f)
+      o.scale.set(pulse, pulse, pulse * (0.67 + 0.48 * Math.sin(f * Math.PI)))
       o.quaternion.copy(aim)
       o.rotateZ(f * 1.2)
       halo.material.opacity = 0.86 * (1 - f)
@@ -137,6 +154,15 @@ export function mortarShell(r, e, zone) {
   orb(body, '!#fffbd5', 0, 0, 0, 0.23, 0.23, 0.31)
   for (let j = 0; j < 5; j++) {
     const a = j * Math.PI * 0.4
+    rod(
+      body,
+      '#963f40',
+      V(0.19 * Math.cos(a), 0.19 * Math.sin(a), 0.168),
+      V(0.29 * Math.cos(a), 0.29 * Math.sin(a), -0.46),
+      0.071,
+      0.32,
+      4,
+    )
     rod(body, color, V(0.19 * Math.cos(a), 0.19 * Math.sin(a), 0), V(0, 0, -2.4), 0.09, 0.01)
   }
   bake(body)

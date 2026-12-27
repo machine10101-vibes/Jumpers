@@ -8,7 +8,7 @@ const colors = { player: '#ffffff', pad: '#45ffff' }
 
 // Sample gameplay heights only when the map is opened. Shade the northwestern
 // faces and draw four-metre contours to make both peaks and passes legible.
-function relief(r, c) {
+function relief(r, c, size = 1280) {
   const pixels = c.createImageData(size, size)
   const row = new Float32Array(size)
   for (let j = 0; j < size; j++) {
@@ -18,11 +18,17 @@ function relief(r, c) {
       const y = r.ground(world(i / size), world(j / size))
       const left = i ? prev : y,
         up = j ? row[i] : y
-      const light = Math.min(1.4, Math.max(0.42, 1 + (y - left + y - up) * 1.9))
+      const light = Math.min(1.4, Math.max(0.42, 1 + ((y - left + y - up) * 1.9 * size) / 640))
       const level = Math.floor(y / 4)
       const contour = level !== Math.floor(left / 4) || level !== Math.floor(up / 4)
-      const h = Math.max(0, (level + 5) / 14)
-      const line = contour ? 29 : i % 80 === 0 || j % 80 === 0 ? 10 : 0
+      const h = Math.max(0, (y + 20) / 56)
+      const line = contour
+        ? level % 3
+          ? 34
+          : 61
+        : i % (size / 8) === 0 || j % (size / 8) === 0
+          ? 15
+          : 0
       pixels.data[k] = (9 + h * h * 86) * light + line
       pixels.data[k + 1] = (19 + h * 111) * light + line
       pixels.data[k + 2] = (39 + h * 99) * light + line
@@ -37,7 +43,7 @@ export function chart(r, popup, resume, back) {
   popup(
     regions[r.stage][0],
     `<div class="atlas">
-    <canvas width="640" height="640" aria-label="Terrain contours, launch pads and current position"></canvas>
+    <canvas width="1280" height="1280" aria-label="Terrain contours, launch pads and current position"></canvas>
     <aside><strong>Stage map</strong>
     <div class="altitude">Valley <i></i> Summit</div>
     <div class="key">${[
@@ -55,6 +61,7 @@ export function chart(r, popup, resume, back) {
   )
   const canvas = document.querySelector('.atlas canvas')
   const ctx = canvas.getContext('2d')
+  ctx.scale(2, 2)
   const terrain = relief(r, ctx)
   function marker(p, color, shape, radius, angle = 0) {
     ctx.save()

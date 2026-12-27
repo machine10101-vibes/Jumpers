@@ -12,6 +12,20 @@ function padModel() {
   for (const r of [1.86, 1.36]) hoop(g, blue, 0, 0.103, 0, r, 0.025, Math.PI / 2)
   for (let k = 0; k < 12; k++) {
     const a = (k * tau) / 12
+    for (const r of [1.211, 1.966])
+      plate(
+        g,
+        k % 3 ? blue : '#ffeabb',
+        Math.sin(a) * r,
+        0.172,
+        Math.cos(a) * r,
+        0.054,
+        0.029,
+        0.155,
+        0,
+        a,
+      )
+    cyl(g, '#18364e', Math.sin(a) * 1.62, 0.209, Math.cos(a) * 1.62, 0.067, 0.017, 1, 6)
     plate(g, '#d1e7ef', Math.sin(a) * 1.62, 0.142, Math.cos(a) * 1.62, 0.56, 0.12, 0.33, 0, a)
   }
   const arrows = group(g)
@@ -38,6 +52,20 @@ function cacheModel() {
   rock(crest, gold, 0, 2.54, 0, 0.38, 0.73, 0.38)
   hoop(crest, gold, 0, 2.54, 0, 0.68, 0.039)
   glow(g, '#ffa52a', 0, 2.54, 0, 4.6)
+  for (let j = 0; j < 8; j++)
+    rock(
+      crest,
+      '#ff9e46',
+      0.681 * Math.sin((tau * j) / 8),
+      2.54 + 0.681 * Math.cos((tau * j) / 8),
+      0,
+      0.051,
+      0.135,
+      0.053,
+      0,
+      0,
+      (-tau * j) / 8,
+    )
   bake(crest)
   g.scale.setScalar(1.27)
   return g

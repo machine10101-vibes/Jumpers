@@ -9,23 +9,25 @@ const up = V(0, 1, 0)
 export function fragments(r, origin, color, size, bias = V()) {
   // Bound debris independently of hit confirmations during chain reactions.
   if (r.fx.filter((f) => f.o.geometry === facet).length >= 12) return
-  const count = size > 1 ? 16 : 9
+  const count = size > 1 ? 21 : 12
   const mat = new T.ShaderMaterial({
     uniforms: { tint: { value: new T.Color(color.slice(1)) }, age: { value: 0 } },
     vertexShader: `
-      varying float light,edge;
+      varying float light,edge; varying vec3 local;
       void main(){
         vec3 n=normalize(mat3(instanceMatrix)*normal);
         light=.5+.5*dot(n,normalize(vec3(.5,1.,.3)));
-        edge=position.y;
+        edge=position.y;local=position;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
-      varying float light,edge;
+      varying float light,edge; varying vec3 local;
       uniform vec3 tint;
       uniform float age;
       void main(){
         float heat=pow(max(0.,1.-age*1.85),3.)+smoothstep(.05,.6,edge)*(1.-age);
+        float ridge=min(abs(local.x),min(abs(local.y),abs(local.z)));
+        heat+=.53*(1.-smoothstep(.015,.091,ridge))*(1.-age);
         gl_FragColor=vec4(vec3(.028,.033,.064)+vec3(.31,.36,.45)*pow(light,4.)+heat*tint*1.7,1.);
         #include <colorspace_fragment>
       }`,

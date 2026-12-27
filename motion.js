@@ -81,10 +81,14 @@ function action(m, r, t) {
   const fade = 1 - ease((last - 0.038) / (recovery - 0.038))
   const load = prep * (1 - ease((hit + a.wind * 0.44) / (a.wind * 0.44)))
   const strike = ease((hit + Math.min(0.12, a.wind * 0.54)) / Math.min(0.12, a.wind * 0.54))
-  const follow = ease(hit / 0.073)
+  // Lighter wrists finish sooner. The return swing damps before resting.
+  const follow = ease(hit / (heavy ? 0.092 : 0.065)) + 0.125 * pulse(hit - 0.033, 0.047, 0.133)
   const beat = Math.max(0, Math.min(a.beats - 1, Math.floor(hit / a.interval)))
   const since = hit - beat * a.interval
-  const kick = pulse(since, 0.028, Math.min(0.166, a.interval)) * fade
+  const kick =
+    (pulse(since, heavy ? 0.039 : 0.024, Math.min(heavy ? 0.192 : 0.142, a.interval)) -
+      0.17 * pulse(since - 0.066, 0.041, 0.113)) *
+    fade
   // The shoulder absorbs the recoil a beat after the wrist. Let its
   // motion overlap the next trigger pull on the faster automatic weapons.
   const absorb = (s) =>
@@ -171,10 +175,12 @@ export function pose(m, t, r = null, pitch = 0) {
         ? 0.52 * sin((PI * a.hit) / a.interval) * w
         : 0
   const brace = heavy ? 0.074 : 0.03
+  const returnStep = pulse(t - (g.landed ?? -2) - 0.139, 0.086, 0.262) * (g.force || 0)
   const height =
-    1.082 -
+    1.082 +
+    0.039 * returnStep -
     brace +
-    0.012 * breath -
+    0.017 * breath -
     (0.09 + 0.053 * cos(cycle * 2)) * walk -
     0.214 * g.land -
     0.226 * slide -
@@ -186,7 +192,11 @@ export function pose(m, t, r = null, pitch = 0) {
     (braceShot ? 0.079 : 0.03) * absorb +
     0.23 * leap
   rig.position.set(
-    0.054 * step + 0.055 * g.x + 0.126 * hx + wrench,
+    (heavy ? 0.051 : 0.067) * step +
+      0.014 * sin(2 * cycle) * walk +
+      0.055 * g.x +
+      0.126 * hx +
+      wrench,
     height,
     0.17 * lunge + 0.072 * counter - 0.108 * load + 0.093 * hz - shove,
   )
@@ -229,13 +239,13 @@ export function pose(m, t, r = null, pitch = 0) {
   head.rotation.set(
     -body.rotation.x * 0.69 + 0.66 * pitch * aim + 0.17 * hz + 0.18 * g.land,
     -(body.rotation.y - tracking) * 0.79 + 0.122 * sin(t * 1.4) * (1 - aim) - g.turn * 0.23,
-    0.093 * hx - bank * 0.4,
+    0.093 * hx - bank * 0.4 + 0.021 * sin(t * 1.43) * (1 - aim) - 0.041 * step,
   )
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1
     const contact = s * cos(cycle),
       passing = s * sin(cycle)
-    const lift = Math.max(0, -passing) * walk
+    const lift = Math.max(0, -passing) ** 1.32 * walk
     const reach = (0.439 + 0.11 * g.sprint) * contact * (1 - g.air)
     const lead = s === g.lead ? 1 : 0
     const airborne = Math.max(g.air, curl, leap)
@@ -255,7 +265,9 @@ export function pose(m, t, r = null, pitch = 0) {
         shove * (1 - airborne) +
         airborne * (lead ? 0.31 : -0.37) -
         0.24 * drive,
-      -lift * 0.91 - airborne * (lead ? 0.27 : 1.07),
+      -lift * (0.87 + 0.24 * contact) +
+        0.133 * walk * Math.max(0, contact) ** 4 -
+        airborne * (lead ? 0.27 : 1.07),
     )
     arms(m, i, {
       t,
@@ -417,7 +429,11 @@ function arms(m, i, state) {
       const arrow = gun.userData.arrow
       arrow.visible = draw > 0.055
       arrow.position.z = -0.242 - 0.504 * draw
-      for (const segment of gun.userData.strings) segment.scale.z = 1 + 2.93 * draw
+      const snap = a?.since >= 0 ? 0.18 * sin(143 * a.since) * Math.exp(-27 * a.since) : 0
+      for (const segment of gun.userData.strings) {
+        segment.scale.z = 1 + 2.93 * draw
+        segment.rotation.y = snap * 0.49
+      }
     } else {
       const ready = Math.max(hold, w)
       x = mix(x, -1.09 + 1.39 * draw, ready)
@@ -518,6 +534,16 @@ function arms(m, i, state) {
     y = s * (1.16 * a.strike * w - 0.47 * load)
     z += s * 0.52 * w
   }
+  // Wrist roll trails the elbow. Smoothly return from each separate beat.
+  if (a) {
+    const lag = pulse(a.since - 0.022, 0.061, 0.181) * w
+    const active = a.hand === i || a.i !== 0 ? 1 : 0.26
+    const torque = active * lag * (a.melee ? 0.219 : id === 1 ? 0.041 : 0.103)
+    gz += s * torque
+    bend -= torque * 0.54
+    z += s * 0.049 * lag
+  }
+  bend += 0.046 * walk * sin(t * 2.86 + s * 0.6) - 0.112 * g.land
   arm.rotation.set(x + 0.23 * flinch, y, z + s * 0.16 * flinch, 'YXZ')
   elbow.rotation.x = bend - 0.27 * flinch
   gun.rotation.set(gx, gy, gz, 'YXZ')
@@ -539,7 +565,7 @@ export function collapse(m, age, air) {
   m.drop ??= rig.position.clone()
   rig.position.set(
     m.drop.x + side * 0.43 * settle,
-    mix(m.drop.y, 0.59, buckle) - (0.31 + air) * settle,
+    mix(m.drop.y, 0.59, buckle) - (0.31 + air) * settle + 0.069 * pulse(age - 0.532, 0.055, 0.196),
     m.drop.z - 0.18 * impact + 0.25 * settle,
   )
   rotate(rig, 0.31 * settle, 0, -side * 1.42, settle)

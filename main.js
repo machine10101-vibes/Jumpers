@@ -138,7 +138,7 @@ function resize() {
     renderer.capabilities.maxTextureSize / Math.max(w, h),
   )
   const native = Math.min(devicePixelRatio, cap)
-  const ratio = preset === 1 ? Math.min(cap, 1.5 * devicePixelRatio) : quality * native
+  const ratio = preset === 1 ? Math.min(cap, 1.75 * devicePixelRatio) : preset===0 ? Math.min(cap,Math.max(1.125,native)) : quality * native
   renderer.shadowMap.enabled = preset !== 2 || quality > 0.8
   renderer.setPixelRatio(ratio)
   renderer.setSize(w, h, false)
@@ -183,7 +183,7 @@ function button(p, html, fn, active = false, title = '') {
 function portraits() {
   const s = new T.Scene()
   light(s, '#fffafa', '#dbb7bb', '#fff0ed', 2)
-  renderer.setSize(224, 224, false)
+  renderer.setSize(384, 384, false)
   let camera = new T.PerspectiveCamera(30, 1, 0.05, 12)
   camera.position.set(-0.79, 2.21, 2.06)
   camera.lookAt(0, 1.94, 0)
