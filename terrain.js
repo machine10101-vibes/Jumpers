@@ -1,8 +1,9 @@
-// The playable footprint is a square. Scale both axes equally for 3x the area.
-export const LIMIT = 39 * Math.sqrt(3)
-export const START = 47
-export const HALF = 88,
-  STEPS = 220
+// The previous stage measured 78 * sqrt(3) metres on each axis.
+// Multiplying both axes by sqrt(5) gives exactly five times its footprint.
+export const LIMIT = 39 * Math.sqrt(3 * 5)
+export const START = 118
+export const HALF = 176,
+  STEPS = 320
 const CELL = (2 * HALF) / STEPS
 const { sin, cos, hypot, abs, min, max } = Math
 const mix = (a, b, k) => a + (b - a) * k
@@ -11,191 +12,378 @@ function smooth(a, b, t) {
   return u * u * (3 - 2 * u)
 }
 
-// Each pair of summits is reached by an uphill approach or a chain of lifts.
-// The gate shelf stays wide enough for the complete charging circle and prongs.
-export const landscapes = [
+// Travel clockwise from the landing area. Three stops sit on high ground.
+// The last point is the interior junction. Coordinates are [east,south,height].
+// Launch and supply offsets are [east,north] from the landing area.
+// Spokes list the rim stops connected to the junction.
+// Plateaus and routes are built independently of the active portal.
+const regions = [
   {
-    gate: [-8, -42, -3],
-    start: 8,
-    summits: [
-      [-5, 15],
-      [6, 12],
+    spokes: [1, 3, 5, 7],
+    launch: [
+      [-13, 10],
+      [13, 10],
+    ],
+    supplies: [
+      [-3, 7],
+      [5, 6],
+      [-8, 3],
+    ],
+    stops: [
+      [0, START, 12],
+      [-66, 82, 5],
+      [-108, -1, 33],
+      [-84, -76, 10],
+      [-9, -98, 36],
+      [72, -69, 4],
+      [100, 8, 32],
+      [68, 94, 9],
+      [0, 0, -5],
+    ],
+    names: [
+      'Landing',
+      'West orchard',
+      'Crown oak',
+      'Water gardens',
+      'High lawn',
+      'River bend',
+      'East bluff',
+      'Arboretum',
+      'River flats',
+    ],
+    sites: [
+      [-125, 68, 4],
+      [-68, -124, 9],
+      [48, -111, 4],
+      [123, -56, 6],
+      [125, 81, 8],
     ],
   },
   {
-    gate: [10, -43, 1],
-    start: 4,
-    summits: [
-      [6, 12],
-      [-6, 17],
+    spokes: [1, 3, 4, 6],
+    launch: [
+      [-14, 8],
+      [9, 15],
+    ],
+    supplies: [
+      [5, 7],
+      [-6, 5],
+      [-8, 13],
+    ],
+    stops: [
+      [0, START, 6],
+      [-83, 104, 12],
+      [-95, 28, 37],
+      [-118, -54, 2],
+      [-38, -97, 33],
+      [46, -116, 16],
+      [107, -30, 38],
+      [79, 61, 6],
+      [0, 0, -8],
+    ],
+    names: [
+      'Landing',
+      'Sun dunes',
+      'Red mesa',
+      'Salt flats',
+      'West butte',
+      'Sand sea',
+      'Needle rock',
+      'Wind pass',
+      'Canyon floor',
+    ],
+    sites: [
+      [-130, 70, 8],
+      [-114, -115, 10],
+      [13, -65, 0],
+      [107, -97, 5],
+      [132, 34, 3],
     ],
   },
   {
-    gate: [-12, -41, 0],
-    start: 9,
-    summits: [
-      [-7, 18],
-      [4, 14],
+    spokes: [2, 3, 5, 7],
+    launch: [
+      [-9, 14],
+      [14, 8],
+    ],
+    supplies: [
+      [-5, 6],
+      [6, 10],
+      [9, 3],
+    ],
+    stops: [
+      [0, START, 15],
+      [-58, 69, -4],
+      [-116, 18, 35],
+      [-65, -60, 14],
+      [24, -119, 39],
+      [89, -83, -3],
+      [112, 27, 37],
+      [56, 93, 3],
+      [0, 0, -5],
+    ],
+    names: [
+      'Landing',
+      'Frozen bay',
+      'White peak',
+      'Ice bridge',
+      'Polar crown',
+      'North fjord',
+      'Blue ridge',
+      'South shelf',
+      'Glass lake',
+    ],
+    sites: [
+      [-129, 97, 10],
+      [-120, -65, 5],
+      [-39, -116, 8],
+      [132, -42, 2],
+      [111, 91, 5],
     ],
   },
   {
-    gate: [0, -44, -2],
-    start: 10,
-    summits: [
-      [4, 12],
-      [4, 12],
+    spokes: [1, 3, 5, 7],
+    launch: [
+      [-11, 13],
+      [11, 13],
+    ],
+    supplies: [
+      [5, 6],
+      [-5, 6],
+      [10, 6],
+    ],
+    stops: [
+      [0, START, 12],
+      [-94, 94, 11],
+      [-110, 0, 34],
+      [-94, -94, 11],
+      [0, -110, 34],
+      [94, -94, 11],
+      [110, 0, 34],
+      [94, 94, 11],
+      [0, 0, -13],
+    ],
+    names: [
+      'Landing',
+      'Relay 01',
+      'West stack',
+      'Relay 02',
+      'North stack',
+      'Relay 03',
+      'East stack',
+      'Relay 04',
+      'Reactor core',
+    ],
+    sites: [
+      [-133, 57, 10],
+      [-46, -81, 1],
+      [52, -126, 10],
+      [129, -59, 5],
+      [58, 52, -1],
     ],
   },
   {
-    gate: [9, -40, 1],
-    start: 7,
-    summits: [
-      [-4, 17],
-      [8, 16],
+    spokes: [1, 2, 5, 6],
+    launch: [
+      [-8, 15],
+      [14, 9],
+    ],
+    supplies: [
+      [6, 6],
+      [-7, 8],
+      [-11, 4],
+    ],
+    stops: [
+      [0, START, 9],
+      [-93, 73, 8],
+      [-92, -19, 36],
+      [-66, -118, 14],
+      [23, -86, 34],
+      [104, -89, 7],
+      [111, -2, 39],
+      [62, 65, 12],
+      [0, 0, 18],
+    ],
+    names: [
+      'Landing',
+      'Orchid run',
+      'Bell heights',
+      'Twilight beds',
+      'Moonflower',
+      'Pollen sea',
+      'Lantern peak',
+      'Star grove',
+      'Bloom heart',
+    ],
+    sites: [
+      [-85, 129, 4],
+      [-132, -83, 0],
+      [-15, -134, 4],
+      [73, -51, 2],
+      [116, 78, 7],
     ],
   },
   {
-    gate: [0, -35, 1],
-    start: 11,
-    summits: [
-      [0, 14],
-      [0, 14],
+    spokes: [2, 4, 6, 7],
+    launch: [
+      [-14, 9],
+      [10, 14],
     ],
+    supplies: [
+      [-6, 10],
+      [7, 5],
+      [-8, 3],
+    ],
+    stops: [
+      [0, START, 11],
+      [-78, 86, 4],
+      [-116, -22, 33],
+      [-85, -109, -6],
+      [7, -124, 30],
+      [87, -68, 8],
+      [116, 22, 36],
+      [79, 110, -1],
+      [0, 0, -12],
+    ],
+    names: [
+      'Landing',
+      'Ejecta ridge',
+      'West spire',
+      'Impact basin',
+      'Apogee',
+      'Rift',
+      'East spire',
+      'Echo crater',
+      'Caldera',
+    ],
+    sites: [[0, 62, 2]],
   },
 ]
-
-// Build every clearing on every visit. Choosing the active one never
-// changes the terrain, so the relief map cannot reveal a new gate.
 export function clearings(i) {
-  const center = landscapes[i].gate
-  if (i === 5) return [center]
-  const [nw, ne, sw, se] = [
-    [3, -2, 1, 4],
-    [-4, 1, 3, -3],
-    [2, -1, -1, 3],
-    [2, 2, 0, 0],
-    [-3, 4, 3, -2],
-  ][i]
-  return [center, [-48, -45, nw], [48, -45, ne], [-48, 43, sw], [48, 43, se]]
+  return regions[i].sites
 }
-
 export function gateSite(stage, random = Math.random) {
   const sites = clearings(stage)
   if (stage === 5) return sites[0].slice(0, 2)
   const [x, z] = sites[Math.floor(random() * sites.length)]
   const a = random() * Math.PI * 2,
     offset = 2 * random()
-  return [x + Math.sin(a) * offset, z + Math.cos(a) * offset]
+  return [x + sin(a) * offset, z + cos(a) * offset]
 }
 
+// Every jump has a return pad. A traveller can circle the rim or cut through
+// the centre. The landing point is always clear of the outgoing pads.
 export function routes(i) {
-  const pads = [],
-    caches = []
-  for (const side of [-1, 1]) {
-    const [z] = landscapes[i].summits[side < 0 ? 0 : 1]
-    caches.push([side * 51, z])
-    pads.push(
-      {
-        from: [side * 12, 36],
-        to: [side * 27, 7],
-        label: ['Foothills', 'Dune pass', 'Ice shelf', 'Inner ring', 'Flower pass', 'Crater rim'][
-          i
-        ],
-      },
-      { from: [side * 26, 2], to: [side * 47, z], label: 'Summit cache' },
-      {
-        from: [side * 47, z - 8],
-        to: [side * 21, -32],
-        label: [
-          'North bluff',
-          'Far dunes',
-          'North pass',
-          'Upper deck',
-          'North meadow',
-          'Outer ring',
-        ][i],
-      },
-    )
+  const { stops, names, spokes, launch, supplies } = regions[i],
+    pads = [],
+    caches = [2, 4, 6].map((k) => {
+      // Keep the landing clear and leave the return pads within reach.
+      const [x, z] = stops[k],
+        scale = 1 + 4.6 / hypot(x, z)
+      return [x * scale, z * scale]
+    })
+  function connect(a, b) {
+    const [x, z] = stops[a],
+      [u, v] = stops[b],
+      d = hypot(u - x, v - z)
+    let from = [x + (10 * (u - x)) / d, z + (10 * (v - z)) / d]
+    if (a === 0) {
+      const [east, north] = launch[u < 0 ? 0 : 1]
+      from = [east, START - north]
+    }
+    pads.push({ from, to: [u, v], label: names[b] })
   }
-  return { pads, caches }
+  for (let k = 0; k < 8; k++) {
+    const next = (k + 1) % 8
+    connect(k, next)
+    connect(next, k)
+    if (spokes.includes(k)) {
+      connect(k, 8)
+      connect(8, k)
+    }
+  }
+  return { pads, caches, supplies }
 }
 
-// Squared-off benches for the engineered stages, rounded rock shelves elsewhere.
+const impacts = [
+  [0, 0, 51, 21],
+  [-89, -101, 39, 17],
+  [86, 100, 37, 15],
+  [88, -61, 29, 14],
+  [-66, 75, 25, 13],
+  [-131, 59, 19, 10],
+  [40, -95, 17, 10],
+  [-107, -40, 18, 9],
+  [57, 33, 17, 8],
+]
+function octagon(x, z) {
+  return max(abs(x), abs(z), Math.SQRT1_2 * (abs(x) + abs(z)))
+}
 function shape(x, z, i) {
-  const { gate, start, summits } = landscapes[i]
   const ax = abs(x),
-    az = abs(z)
-  const r = hypot(x, z)
-  const oct = max(ax, az, 0.7071 * (ax + az))
-  const ripple = 0.64 * sin(x * 0.18 + z * 0.12) + 0.42 * sin(x * 0.31 - z * 0.17)
-  let y
+    az = abs(z),
+    r = hypot(x, z)
+  const ripple = sin(x * 0.133 + z * 0.086) + 0.52 * cos(x * 0.22 - z * 0.135)
   switch (i) {
     case 0: {
-      // A winding stream bed between two grass-covered terraces.
-      const d = abs(x - 8 * sin(z * 0.103))
-      y =
-        -3.5 +
-        smooth(3, 19, d) * 5 +
-        smooth(24, 49, d) * 5 +
-        3 * cos(z * 0.128 + x * 0.048) +
-        ripple
-      y += 7 * smooth(28, 52, az) * smooth(20, 44, ax)
-      break
+      // Two channels braid around a long central island.
+      const bend = 22 * sin(z * 0.039) + 9 * sin(z * 0.079 + 0.8)
+      const width = 34 * (1 - smooth(20, 102, az))
+      const d = abs(abs(x - bend) - width)
+      const valley = -6 + smooth(5, 26, d) * 11 + smooth(32, 81, d) * 8
+      const hills = 6 * cos(x * 0.048 + sin(z * 0.061)) + 5 * sin(z * 0.067 - x * 0.013) + ripple
+      return valley + hills * smooth(6, 31, d) + 0.3 * sin(z * 0.065)
     }
     case 1: {
-      // Parallel dunes interrupted by a diagonal canyon.
-      const ridge = z * 0.179 + x * 0.085 + sin(x * 0.092)
-      y =
-        3 +
-        4.1 * cos(ridge) +
-        2.6 * sin(ridge * 0.54 - 0.47) +
-        ripple -
-        6 * (1 - smooth(3, 15, abs(x + 0.42 * z - 6))) +
-        8 * smooth(38, 61, ax)
-      break
+      // A sandstone escarpment above wind-carved dunes.
+      const cut = abs(x + 0.54 * z - 14 * sin(z * 0.054))
+      const dune = sin(z * 0.125 + x * 0.068 + 1.7 * sin(x * 0.035))
+      const escarpment =
+        11 * smooth(20, 38, cut) + 10 * smooth(46, 64, cut) + 9 * smooth(80, 92, cut)
+      const shelves = cos(0.048 * z + 0.028 * x) * 6 + 4 * sin(0.064 * x)
+      return -10 + escarpment + (3 * dune + shelves + ripple) * smooth(9, 45, cut) + 1.7 * dune
     }
     case 2: {
-      // A glacial divide with alternating troughs and high snowfields.
-      const divide = abs(x + 10 * sin(z * 0.079))
-      y =
-        -4 +
-        14 * (1 - smooth(2, 24, divide)) +
-        smooth(24, 53, divide) * 14 +
-        2.2 * cos(0.15 * z) +
-        1.3 * ripple +
-        5 * smooth(34, 63, az)
-      break
+      // Glacial tongues cut into a tilted snowfield on either shore.
+      const inlet = abs(x + 0.69 * z + 9 * sin(z * 0.057))
+      const shore = min(inlet, abs(z - 0.38 * x - 6 * sin(0.083 * x)) + 10)
+      const ice = -6 + smooth(19, 45, shore) * 17 + smooth(48, 71, shore) * 11
+      const folds = 4 * cos((x - z) * 0.14 + sin(z * 0.064)) + 5 * sin((x + z) * 0.069) + ripple
+      return ice + smooth(22, 43, shore) * folds + 0.25 * sin(z * 0.18 + x * 0.064)
     }
-    case 3: // Low reactor pit, octagonal ring, raised outer decks.
-      y =
-        -6 +
-        smooth(8, 22, oct) * 12 -
-        smooth(24, 35, oct) * 7 +
-        smooth(37, 55, oct) * 11 -
-        5 * smooth(3, 14, min(ax, az)) * (1 - smooth(42, 53, oct))
-      break
+    case 3: {
+      // Sunken turbine, elevated octagonal lanes and four radial trenches.
+      const oct = octagon(x, z)
+      const lane = min(ax, az)
+      const deck =
+        -13 +
+        25 * smooth(14, 41, oct) -
+        15 * smooth(47, 65, oct) +
+        22 * smooth(78, 105, oct) -
+        11 * smooth(114, 129, oct)
+      return (
+        deck -
+        10 * (1 - smooth(5, 18, lane)) * smooth(26, 40, oct) +
+        9 * smooth(105, 130, min(ax, az))
+      )
+    }
     case 4: {
-      // Overlapping flower-shaped mesas and a saddle through the middle.
-      const blooms =
-        cos(x * 0.132 + sin(z * 0.087)) * cos(z * 0.145) + 0.44 * sin(x * 0.096 + z * 0.099)
-      y = -5 + 13 * smooth(-0.66, 0.86, blooms) + 1.5 * ripple + 6 * smooth(32, 55, r)
-      break
+      // Six curling petals of high ground divided by deep gullies.
+      const curl = 6 * Math.atan2(z, x) + r * 0.054
+      const petal = 0.5 + 0.5 * cos(curl)
+      const high = 23 * smooth(0.12, 0.91, petal) + 6 * cos(0.093 * r + sin(curl))
+      return -6 + high * smooth(8, 43, r) + 21 * (1 - smooth(10, 33, r)) + 1.3 * ripple
     }
-    case 5: // A sunken lunar court and concentric ramps with four raised spurs.
-      y =
-        -4 +
-        11 * smooth(10, 26, r) -
-        6 * smooth(27, 39, r) +
-        12 * smooth(40, 62, r) +
-        4 * (1 - smooth(2, 14, abs(ax - az)))
+    case 5: {
+      // Overlapping craters with raised rims and shallow ejecta.
+      let y = 4 + 1.25 * ripple + 3 * cos(x * 0.047 + z * 0.021)
+      for (const [u, v, w, depth] of impacts) {
+        const d = hypot(x - u, z - v) / w
+        y += depth * (1.53 * smooth(0.35, 1.02, d) - 0.53 * smooth(1.02, 1.47, d) - 1)
+      }
+      return y
+    }
   }
-  const [z0, peak] = summits[x < 0 ? 0 : 1]
-  const d = hypot(ax - 48, z - z0)
-  y = mix(y, peak - 6, 1 - smooth(17, 28, d))
-  y = mix(y, peak, 1 - smooth(10, 19, d))
-  y = mix(y, start, 1 - smooth(12, 30, hypot(x, (z - START) * 0.84)))
-  y = mix(y, gate[2], 1 - smooth(17, 34, hypot(x - gate[0], z - gate[1])))
-  return y
 }
 
 const maps = []
@@ -229,8 +417,8 @@ function build(i) {
       const distance = hypot(x, z - START)
       const nx = -x / distance,
         nz = (START - z) / distance
-      const crest = 28 + sin(i + x * 0.1)
-      const top = max(landscapes[i].start + 2, y + 10)
+      const crest = 32 + sin(i + x * 0.1)
+      const top = max(y + 11, (regions[i].stops[0][2] + 5 + y) * 0.5 + 4)
       for (let row = 0; row < n; row++) {
         const dz = row * CELL - HALF - z
         for (let col = 0; col < n; col++) {
@@ -245,30 +433,59 @@ function build(i) {
     }
   // Flatten the actual launch and loot footprints with a ramp back to
   // the surrounding slopes. The grade above also limits the ramp gradient.
-  const { pads, caches } = routes(i)
   const flats = [
-    ...clearings(i).map(([x, z, y]) => [x, z, 16, y]),
-    ...pads.map(({ from }) => [...from, 3]),
-    ...caches.map((point) => [...point, 2]),
+    ...clearings(i).map(([x, z, y]) => [x, z, 16.6, y]),
+    ...regions[i].stops.map(([x, z, y], k) => [x, z, k === 0 ? 21 : 14, y]),
   ]
+  const apron = new Float32Array(grid.length).fill(32)
   const anchors = []
   for (const [x, z, r, level] of flats) {
     let y = level ?? grid[Math.round((z + HALF) / CELL) * n + Math.round((x + HALF) / CELL)]
     for (const [ax, az, ar, ay] of anchors) {
-      const gap = max(0, hypot(x - ax, z - az) - ar - r) * 0.81
+      const gap =
+        max(0, (i === 3 ? octagon(x - ax, z - az) : hypot(x - ax, z - az)) - ar - r) * 0.81
       y = max(ay - gap, min(ay + gap, y))
     }
     anchors.push([x, z, r, y])
-    for (let row = 0; row < n; row++) {
+    // Beyond this radius the bound exceeds the full elevation range.
+    const reach = r + 100,
+      first = (v) => max(0, Math.floor((v + HALF - reach) / CELL))
+    const last = (v) => min(n, Math.ceil((v + HALF + reach) / CELL))
+    const end = last(x)
+    for (let row = first(z); row < last(z); row++) {
       const dz = row * CELL - HALF - z
-      for (let col = 0; col < n; col++) {
+      for (let col = first(x); col < end; col++) {
         const k = row * n + col,
           dx = col * CELL - HALF - x
-        const bound = 0.81 * max(0, Math.sqrt(dx * dx + dz * dz) - r)
+        const distance = Math.sqrt(dx * dx + dz * dz)
+        apron[k] = min(apron[k], distance - r)
+        const radius = i === 3 ? octagon(dx, dz) : distance
+        const bound = 0.81 * max(0, radius - r)
         grid[k] = max(y - bound, min(y + bound, grid[k]))
       }
     }
   }
+  // Break up the smooth ramps with foothills, outcrops and glacial ribs.
+  // Fade relief away from flat arenas, water and the glacier floor.
+  if (i !== 3)
+    for (let k = 0; k < grid.length; k++) {
+      const t = smooth(0, 19, apron[k])
+      if (!t) continue
+      const x = (k % n) * CELL - HALF,
+        z = Math.floor(k / n) * CELL - HALF
+      let uplift
+      if (i === 0)
+        uplift =
+          2.6 * sin(x * 0.082 + sin(z * 0.084)) * cos(z * 0.089) + 0.62 * sin(z * 0.17 + x * 0.104)
+      if (i === 1) uplift = 1.88 * sin(z * 0.079 - x * 0.116) + 0.34 * cos(grid[k] * 0.68)
+      if (i === 2)
+        uplift = 2.18 * (abs(sin(x * 0.11 - z * 0.067)) - 0.5) + 1.44 * cos(x * 0.068 + z * 0.09)
+      if (i === 4)
+        uplift =
+          2.92 * cos(Math.atan2(z, x) * 12 + hypot(x, z) * 0.074) * smooth(38, 100, hypot(x, z))
+      if (i === 5) uplift = 1.62 * sin(x * 0.102 + z * 0.077) + 0.41 * cos(z * 0.224 - x * 0.173)
+      grid[k] += 0.81 * uplift * t * (i === 0 || i === 2 ? smooth(-5, 4, grid[k]) : 1)
+    }
   return grid
 }
 
@@ -308,4 +525,45 @@ export function clearPath(from, to, i, lift = 0, offset = 0) {
 // Convert a circular skyline into one that clears the four playable corners.
 export function rimDistance(angle, padding = 0) {
   return (LIMIT + padding) / max(abs(sin(angle)), abs(cos(angle)))
+}
+
+// Reserve the same footprints for rendering, player collision and loot.
+// Keep trunks and spires out of the jump corridors and all potential arenas.
+const outcrops = []
+export function groves(i) {
+  if (outcrops[i]) return outcrops[i]
+  const result = [],
+    { pads, caches } = routes(i)
+  let seed = 1913 + 149 * i
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const sites = clearings(i)
+  const lines = pads.map((p) => [p.from, p.to])
+  for (const site of sites) for (const summit of caches) lines.push([site, summit])
+  for (let j = 0; j < 1450 && result.length < 48; j++) {
+    const x = 282 * rand() - 141,
+      z = 282 * rand() - 141
+    if (max(abs(x), abs(z)) < 34 || hypot(x, z - START) < 26) continue
+    if (result.some((p) => hypot(x - p.x, z - p.z) < 19)) continue
+    if (sites.some(([a, b]) => hypot(x - a, z - b) < 23)) continue
+    if (regions[i].stops.some(([a, b]) => hypot(x - a, z - b) < 21)) continue
+    if (
+      lines.some(([[u, v], [a, b]]) => {
+        const dx = a - u,
+          dz = b - v
+        const t = min(1, max(0, ((x - u) * dx + (z - v) * dz) / (dx * dx + dz * dz)))
+        return hypot(x - u - dx * t, z - v - dz * t) < 9
+      })
+    )
+      continue
+    const y = height(x, z, i)
+    if (i === 0 && y < 0) continue
+    if (abs(height(x + 1, z, i) - y) + abs(height(x, z + 1, i) - y) > 0.82) continue
+    const size = 0.72 + rand() * 0.62
+    result.push({ x, z, size, radius: [1.2, 2.65, 1.88, 2.44, 1.41, 2][i] * size + 0.35 })
+  }
+  return (outcrops[i] = result)
+}
+export function obstacles(i) {
+  const inner = [-26, -18, 18, 26].flatMap((x) => [-17, 17].map((z) => ({ x, z, radius: 1.52 })))
+  return [...inner, ...groves(i)]
 }

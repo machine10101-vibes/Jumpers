@@ -7,7 +7,7 @@ const world = (n) => (n - 0.5) * 2 * LIMIT
 const colors = { player: '#ffffff', pad: '#45ffff' }
 
 // Sample gameplay heights only when the map is opened. Shade the northwestern
-// faces and draw two-metre contours to make both peaks and passes legible.
+// faces and draw four-metre contours to make both peaks and passes legible.
 function relief(r, c) {
   const pixels = c.createImageData(size, size)
   const row = new Float32Array(size)
@@ -19,8 +19,8 @@ function relief(r, c) {
       const left = i ? prev : y,
         up = j ? row[i] : y
       const light = Math.min(1.4, Math.max(0.42, 1 + (y - left + y - up) * 1.9))
-      const level = Math.floor(y / 2)
-      const contour = level !== Math.floor(left / 2) || level !== Math.floor(up / 2)
+      const level = Math.floor(y / 4)
+      const contour = level !== Math.floor(left / 4) || level !== Math.floor(up / 4)
       const h = Math.max(0, (level + 5) / 14)
       const line = contour ? 29 : i % 80 === 0 || j % 80 === 0 ? 10 : 0
       pixels.data[k] = (9 + h * h * 86) * light + line
@@ -46,7 +46,7 @@ export function chart(r, popup, resume, back) {
     ]
       .map(([key, label]) => `<span style="--key:${colors[key]}">${label}</span>`)
       .join('')}</div>
-    <p>Each contour marks 2 m of elevation. Closely spaced lines show steep climbs.</p></aside>
+    <p>Each contour marks 4 m of elevation. Closely spaced lines show steep climbs.</p></aside>
     </div>`,
     [
       ['Resume', resume, true],
@@ -76,11 +76,11 @@ export function chart(r, popup, resume, back) {
     ctx.restore()
   }
   ctx.putImageData(terrain, 0, 0)
-  for (const { p } of r.pads) marker(p, colors.pad, 'circle', 8)
+  for (const { p } of r.pads) marker(p, colors.pad, 'circle', 6)
   marker(r.p, colors.player, 'arrow', 17, r.yaw)
   ctx.fillStyle = '#ffffff'
   ctx.font = '700 21px "Barlow Condensed", sans-serif'
   ctx.fillText('↑ N', 14, 30)
-  ctx.fillRect(16, 613, projection(20) - projection(0), 4)
-  ctx.fillText('20 m', 16, 605)
+  ctx.fillRect(16, 613, projection(50) - projection(0), 4)
+  ctx.fillText('50 m', 16, 605)
 }

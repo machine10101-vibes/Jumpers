@@ -1,7 +1,7 @@
 import { V, group, bake, cyl, hoop, rod, plate, rock, sides, tau } from './models.js'
 import { glow, station } from './world.js'
 import { sparks } from './effects.js'
-import { routes, LIMIT } from './terrain.js'
+import { routes, LIMIT, START } from './terrain.js'
 
 const blue = '!#27faff',
   gold = '!#ffcc47'
@@ -45,7 +45,7 @@ function cacheModel() {
 
 export function buildRoutes(r) {
   r.flight = null
-  const { pads, caches } = routes(r.stage)
+  const { pads, caches, supplies } = routes(r.stage)
   r.pads = pads.map(({ from: [x, z], to: [u, v], label }) => {
     const pad = r.add('Launch', x, z, padModel())
     pad.model.rotation.y = Math.atan2(u - x, v - z)
@@ -53,8 +53,13 @@ export function buildRoutes(r) {
     pad.label = label
     return pad
   })
+  supplies.forEach(([x, north], k) => r.add(['Chest', 'Market', 'Drone'][k], x, START - north))
   for (const [x, z] of caches) r.add('Cache', x, z, cacheModel())
 }
+
+// Leave vertically and ease into each landing, leaving headroom for
+// silhouettes close to either end without an oversized midair arc.
+const travel = (t) => t * t * (3 - 2 * t)
 
 // Keep combat available in flight. A mobility skill can break out early.
 // Sample the flight corridor so even a launch from a valley clears the rim.
@@ -63,9 +68,10 @@ export function launch(r, pad) {
   const from = r.p.clone(),
     to = pad.goal
   let lift = 8 + Math.abs(to.y - from.y) * 0.34
-  for (let k = 1; k < 24; k++) {
-    const t = k / 24,
-      p = from.clone().lerp(to, t)
+  const steps = Math.ceil(from.distanceTo(to) / 0.75)
+  for (let k = 1; k < steps; k++) {
+    const t = k / steps,
+      p = from.clone().lerp(to, travel(t))
     let terrain = r.ground(p.x, p.z)
     // Reserve headroom above the arches, mushroom caps and tower crowns.
     if (Math.abs(Math.abs(p.z) - 17) < 5 && Math.abs(Math.abs(p.x) - 22) < 9) {
@@ -76,7 +82,7 @@ export function launch(r, pad) {
     }
     lift = Math.max(lift, (terrain - p.y) / (4 * t * (1 - t)) + 3)
   }
-  r.flight = { from, to, lift, age: 0, duration: 1.06 + from.distanceTo(to) * 0.012 }
+  r.flight = { from, to, lift, age: 0, duration: 1.06 + from.distanceTo(to) * 0.009 }
   sparks(r, from, blue, 0.86)
   r.tone(145, 0.47, 0.082, 'triangle', 910)
 }
@@ -84,9 +90,9 @@ export function launch(r, pad) {
 export function fly(r, dt) {
   const f = r.flight
   const u = Math.min(1, (f.age += dt) / f.duration)
-  r.p.copy(f.from).lerp(f.to, u)
+  r.p.copy(f.from).lerp(f.to, travel(u))
   r.p.y += 4 * f.lift * u * (1 - u)
-  r.jump = (f.to.y - f.from.y + 4 * f.lift * (1 - 2 * u)) / f.duration
+  r.jump = ((f.to.y - f.from.y) * 6 * u * (1 - u) + 4 * f.lift * (1 - 2 * u)) / f.duration
   r.air = Math.max(0, r.p.y - r.ground(r.p.x, r.p.z))
   if (u >= 1) {
     r.flight = null
@@ -94,7 +100,7 @@ export function fly(r, dt) {
     sparks(r, r.p.clone(), blue, 0.62)
   } else {
     const prev = Math.max(0, u - 0.047)
-    const back = f.from.clone().lerp(f.to, prev)
+    const back = f.from.clone().lerp(f.to, travel(prev))
     back.y += 4 * f.lift * prev * (1 - prev)
     for (const side of sides) {
       const d = V(0.19 * side, 0.47, 0)
@@ -112,16 +118,17 @@ export function fly(r, dt) {
 
 export function animatePads(r) {
   for (const pad of r.pads) {
+    if (!pad.model.visible) continue
     const arrows = pad.model.userData.arrows
     arrows.position.y = 0.97 + 0.33 * Math.sin(4.9 * r.t + pad.p.z)
     arrows.rotation.y = r.model.root.rotation.y - pad.model.rotation.y
   }
 }
 
-export const pillars = [-26, -18, 18, 26].flatMap((x) => [-17, 17].map((z) => ({ x, z })))
 export function openSite(r, x, z) {
   const far = (p, rad) => Math.hypot(x - p.x, z - p.z) > rad
-  if (!far(r.p, 6) || !far(r.gate, 14) || !pillars.every((p) => far(p, 3.6))) return false
+  if (!far(r.p, 6) || !far(r.gate, 14) || !r.obstacles.every((p) => far(p, p.radius + 2.1)))
+    return false
   if (!r.objects.every((o) => far(o.p, 5)) || !r.pads.every((p) => far(p.goal, 3.4))) return false
   const y = r.ground(x, z)
   return sides.every(
@@ -130,21 +137,34 @@ export function openSite(r, x, z) {
 }
 
 export function scatterLoot(r) {
-  // Sample all nine sectors before the next pass. No empty expansion strips
-  // and no concentration of the loot budget near the initial spawn.
-  const count = 36 + Math.min(9 * r.loops, 54)
-  const span = LIMIT - 5
+  // Sample every sector once per pass. Keep several items within
+  // sprinting range even on the far side of a mountain.
+  const cells = 7,
+    budget = 3 * cells * cells + Math.min(21 * r.loops, 84)
   const types = ['Chest', 'Chest', 'Drone', 'Chest', 'Market', 'Chest', 'Shrine']
-  for (let j = 0; j < count; j++) {
-    const sector = (j * 5) % 9
-    for (let k = 0; k < 70; k++) {
-      const roll = (cell) =>
-        span * ((2 * ((k < 55 ? cell : Math.floor(Math.random() * 3)) + Math.random())) / 3 - 1)
-      const x = roll(sector % 3),
-        z = roll(Math.floor(sector / 3))
-      if (!openSite(r, x, z)) continue
-      r.add(types[j % types.length], x, z)
+  const span = LIMIT - 5
+  const templates = new Map()
+  for (let j = 0; j < budget; j++) {
+    const sector = (j * 17) % (cells * cells)
+    const roll = (cell) => span * ((2 * (cell + Math.random())) / cells - 1)
+    for (let k = 0; k < 85; k++) {
+      const x = roll(sector % cells),
+        z = roll(Math.floor(sector / cells))
+      if (Math.hypot(x, z - START) < 21 || !openSite(r, x, z)) continue
+      // Share the baked geometry for identical stations in this region.
+      const type = types[(j + Math.floor(j / (cells * cells)) * 3) % types.length]
+      if (!templates.has(type)) templates.set(type, station(type))
+      r.add(type, x, z, templates.get(type).clone())
       break
     }
+  }
+}
+
+// The distant stations would otherwise submit hundreds of tiny meshes.
+export function updateStations(r) {
+  for (const o of r.objects) {
+    if (o.used || o.type === 'Gate' || o.type === 'Prong') continue
+    const range = o.type === 'Launch' || o.type === 'Cache' ? 148 : 78
+    o.model.visible = (r.p.x - o.p.x) ** 2 + (r.p.z - o.p.z) ** 2 < range * range
   }
 }
