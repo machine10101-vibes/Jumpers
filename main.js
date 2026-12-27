@@ -25,8 +25,26 @@ const finishFrame = lens(renderer)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
 const cam = new T.PerspectiveCamera(36, 1, 0.05, 360)
-const touch = navigator.maxTouchPoints > 0
+// Touchscreen laptops can have a fine pointer and a physical keyboard.
+let touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
 document.body.classList.toggle('touch', touch)
+function inputMode(useTouch) {
+  if (touch === useTouch) return
+  touch = useTouch
+  document.body.classList.toggle('touch', touch)
+  if (touch && document.pointerLockElement) document.exitPointerLock()
+  if (run) {
+    run.touch = touch
+    run.labelControls()
+  }
+}
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType) inputMode(e.pointerType !== 'mouse')
+  },
+  true,
+)
 let scene,
   model,
   run,
@@ -61,9 +79,30 @@ $('graphics').onclick = cycleQuality
 let quality = 1,
   slowFrames = 0,
   fastFrames = 0
+// Keep the pilot in the open space between or above the hangar panels.
+// In combat preserve peripheral vision as the player narrows the window.
+const stackedHangar = matchMedia('(max-aspect-ratio: 11/10)')
+function frameCamera(playing) {
+  const w = Math.max(1, innerWidth),
+    h = Math.max(1, innerHeight)
+  const aspect = w / h
+  cam.aspect = aspect
+  cam.clearViewOffset()
+  if (playing) {
+    // Aim for at least 64 degrees horizontally, capped on very tall screens.
+    const vertical = 2 * Math.atan(Math.tan(T.MathUtils.degToRad(32)) / aspect)
+    cam.fov = T.MathUtils.clamp(T.MathUtils.radToDeg(vertical), 59, 92)
+    cam.updateProjectionMatrix()
+  } else {
+    const stacked = stackedHangar.matches
+    const scale = stacked ? 0.49 : Math.min(1, aspect / 1.56)
+    cam.fov = 2 * T.MathUtils.radToDeg(Math.atan(Math.tan(T.MathUtils.degToRad(18)) / scale))
+    cam.setViewOffset(w, h, stacked ? 0 : -0.056 * w, stacked ? 0.255 * h : 0, w, h)
+  }
+}
 function resize() {
-  let w = innerWidth,
-    h = innerHeight
+  let w = Math.max(1, innerWidth),
+    h = Math.max(1, innerHeight)
   const cap = Math.min(
     3840 / Math.max(w, h),
     Math.sqrt(8294400 / (w * h)),
@@ -74,10 +113,14 @@ function resize() {
   renderer.shadowMap.enabled = preset !== 2 || quality > 0.8
   renderer.setPixelRatio(ratio)
   renderer.setSize(w, h, false)
-  cam.aspect = w / h
-  cam.updateProjectionMatrix()
+  frameCamera(!!run)
   $('overlay').width = Math.floor(w * native)
   $('overlay').height = Math.floor(h * native)
+  // Resizing clears WebGL even while the simulation is paused.
+  if (modal && scene) {
+    renderer.render(run?.scene ?? scene, cam)
+    if (preset !== 2) finishFrame(run?.stage)
+  }
 }
 window.addEventListener('resize', resize)
 function tone(f = 330, d = 0.12, v = 0.04, type = 'sine', end = f * 0.55) {
@@ -347,8 +390,6 @@ function lobby() {
   hangar(scene)
   select(config.id)
   options()
-  cam.fov = 36
-  cam.updateProjectionMatrix()
   cam.position.set(0, 1.51, 5.68)
   cam.lookAt(0, 1.16, 0)
 }
@@ -367,9 +408,7 @@ function start() {
   if (run) dispose(run.scene)
   $('lobby').hidden = true
   $('hud').hidden = false
-  cam.clearViewOffset()
-  cam.fov = 59
-  cam.updateProjectionMatrix()
+  frameCamera(true)
   run = new Run(config, { cam, $, tone, popup, lobby, start, touch, lock })
   lock()
 }
@@ -378,6 +417,7 @@ window.addEventListener('contextmenu', (e) => e.preventDefault())
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault()
   if (e.repeat) return
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing) inputMode(false)
   if (modal) {
     if (e.code === 'KeyM' && document.querySelector('.atlas')) {
       close()
@@ -500,7 +540,6 @@ function loop(now) {
     } else {
       pose(model, time)
       model.root.rotation.y = angle + Math.sin(time * 0.68) * 0.088
-      cam.setViewOffset(innerWidth, innerHeight, -0.056 * innerWidth, 0, innerWidth, innerHeight)
       renderer.render(scene, cam)
     }
     if (preset !== 2) finishFrame(run?.stage)

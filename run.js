@@ -167,10 +167,18 @@ export class Run {
     if (this.stage === 5) this.activate()
     this.bar()
   }
-  bar() {
+  labelControls() {
     const labels = this.touch
       ? ['Fire', 'Alt', 'Move', 'Skill', 'Gear']
       : ['M1', 'M2', 'Shift', 'R', 'Q']
+    // Retain the original buttons and pointer captures when input changes.
+    this.$('bar')
+      .querySelectorAll('kbd')
+      .forEach((el, i) => {
+        el.textContent = labels[i]
+      })
+  }
+  bar() {
     let slots = [...this.k.skills, gear[this.activeGear]]
     this.$('bar').innerHTML = slots
       .map(
@@ -183,11 +191,10 @@ export class Run {
           desc +
           '">' +
           icon(svg) +
-          '<label></label><kbd>' +
-          labels[i] +
-          '</kbd></button>',
+          '<label></label><kbd></kbd></button>',
       )
       .join('')
+    this.labelControls()
     this.labels = [...this.$('bar').querySelectorAll('label')]
   }
   add(type, x, z, model = station(type)) {
