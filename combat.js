@@ -57,7 +57,7 @@ export function windup(r, i) {
 export function aimPoint(r) {
   if (r.target?.hp > 0) return r.target.p.clone()
   // Stop unguided explosives at the ground under the reticle.
-  const point = r.cam.position.clone()
+  const point = r.cam.position.clone().addScaledVector(r.dir, r.aimOffset)
   for (let n = 0; n < 72; n++) {
     point.add(r.dir)
     if (n > 5 && point.y <= r.ground(point.x, point.z) + 0.04) break

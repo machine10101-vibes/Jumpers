@@ -1,3 +1,4 @@
+import { baseDistance, defaultPitch, defaults, cameraDistance, look } from './controls.js'
 import { LIMIT, START, gateSite, clearPath, obstacles } from './terrain.js'
 import {
   animatePads,
@@ -42,6 +43,7 @@ export class Run {
     this.keys = new Set()
     this.buffer = new Map()
     this.joy = [0, 0]
+    this.controls ??= { ...defaults }
     this.cd = [0, 0, 0, 0, 0]
     this.reserve = 0
     this.swap = false
@@ -88,8 +90,12 @@ export class Run {
     this.shade = shadow(this.scene, 3)
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     this.yaw = 0
-    this.pitch = 0.151
-    this.followDistance = 7.53
+    this.pitch = defaultPitch
+    this.followDistance = baseDistance
+    this.cameraGap = baseDistance * (1 + this.controls.zoom / 100)
+    this.aimOffset = 0
+    this.sprinting = false
+    this.jumpUntil = -1
     this.jump = 0
     this.air = 0
     this.spawnIn = 3
@@ -565,7 +571,7 @@ export class Run {
       d = cam.getWorldDirection(V())
     let targets = this.live
       .map((e) => {
-        let delta = e.p.clone().sub(cam.position),
+        let delta = e.p.clone().sub(cam.position).addScaledVector(d, -this.aimOffset),
           depth = delta.dot(d)
         let offset = delta.addScaledVector(d, -depth).length()
         let radius = (e.boss ? 3 : 1.1) + (this.touch ? 0.11 : 0.036) * depth
@@ -596,6 +602,9 @@ export class Run {
       }
   }
   press(key) {
+    if (key === 'KeyF' && this.controls.toggleSprint && !this.keys.has(key))
+      this.sprinting = !this.sprinting
+    if (key === 'Space') this.jumpUntil = this.t + 0.14
     this.keys.add(key)
     const i = hotkeys.indexOf(key === 'ShiftRight' ? 'ShiftLeft' : key)
     if (i !== -1)
@@ -818,7 +827,7 @@ export class Run {
     const depth = fromLens.dot(this.dir)
     const radius = e.boss ? 4.65 : 1.56
     e.m.visible =
-      depth >= Math.min(this.followDistance - 0.82, radius + 2.4) ||
+      depth >= Math.min(this.cameraGap - 0.82, radius + 2.4) ||
       fromLens.addScaledVector(this.dir, -depth).length() > radius + 0.6
     e.shade.position.set(e.p.x, y + 0.063, e.p.z)
   }
@@ -846,14 +855,22 @@ export class Run {
     let k = (x) => +this.keys.has(x),
       z = k('KeyW') - k('KeyS') + this.joy[1],
       x = k('KeyD') - k('KeyA') + this.joy[0]
+    look(
+      this,
+      (k('ArrowRight') - k('ArrowLeft')) * dt * 2.5,
+      (k('ArrowDown') - k('ArrowUp')) * dt * 1.65,
+    )
     let forward = V(Math.sin(this.yaw), 0, -Math.cos(this.yaw)),
       right = V(-forward.z, 0, forward.x)
     let move = forward.clone().multiplyScalar(z).addScaledVector(right, x).clampLength(0, 1)
-    let sprint = k('KeyF') || Math.hypot(...this.joy) > 0.86
+    const sprint =
+      (this.controls.toggleSprint ? this.sprinting : k('KeyF')) || Math.hypot(...this.joy) > 0.86
+    const jumping = k('Space') || this.t <= this.jumpUntil
+    if (!this.air) this.jumpUntil = -1
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
     this.guard.visible = this.id === 7 && this.dash > 0
-    if (!this.flight && !this.air && k('Space')) {
+    if (!this.flight && !this.air && jumping) {
       const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
       if (pad) launch(this, pad)
     }
@@ -913,7 +930,7 @@ export class Run {
     }
     const y = this.ground(this.p.x, this.p.z)
     if (!flying) {
-      if (this.air === 0 && k('Space')) this.jump = 10.5
+      if (this.air === 0 && jumping) this.jump = 10.5
       // In the air use absolute height, so rising slopes catch the feet
       // and a downhill jump continues smoothly over a lip.
       if (this.air > 0 || this.jump > 0) {
@@ -942,26 +959,8 @@ export class Run {
       .add(V(0, 2.91, 0))
       .addScaledVector(right, 0.116)
     let view = forward.clone().multiplyScalar(Math.cos(this.pitch)).setY(-Math.sin(this.pitch))
-    // Smoothly widen the frame for sprinting and lunges without changing the aim ray.
-    const distance =
-      7.53 + (sprint ? this.walk * 0.61 : 0) + (this.dash > 0 && this.id !== 7 ? 1.11 : 0)
-    this.followDistance += (distance - this.followDistance) * (1 - Math.exp(-dt * 9))
-    let gap = this.followDistance
-    // Pull the camera forward when a masonry support would hide the player.
-    for (const { x, z, radius } of this.obstacles) {
-      if (Math.abs(x - focus.x) > gap + radius || Math.abs(z - focus.z) > gap + radius) continue
-      let rel = focus.clone().sub(V(x, focus.y, z)),
-        along = rel.dot(view)
-      if (along > 0 && along < gap + radius && rel.addScaledVector(view, -along).length() < radius)
-        gap = Math.max(1.48, along - radius)
-    }
-    // Trace the full boom. Testing only the lens misses a crest in between.
-    for (let d = 1.4; d <= gap; d += 0.42) {
-      if (focus.y - view.y * d < this.ground(focus.x - view.x * d, focus.z - view.z * d) + 0.55) {
-        gap = Math.max(1.4, d - 0.45)
-        break
-      }
-    }
+    const extra = (sprint ? this.walk * 0.61 : 0) + (this.dash > 0 && this.id !== 7 ? 1.11 : 0)
+    const gap = cameraDistance(this, focus, view, extra, dt)
     this.cam.position.copy(focus).addScaledVector(view, -gap)
     let cp = this.cam.position
     cp.y = Math.max(cp.y, this.ground(cp.x, cp.z) + 0.56)

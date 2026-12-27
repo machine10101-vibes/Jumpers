@@ -18,7 +18,10 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 
 | Action | Desktop | Touch |
 | --- | --- | --- |
-| Look | Mouse or drag | Drag the playfield |
+| Look | Mouse, drag or arrow keys | Drag the field or slide while holding Fire or Alt |
+| Zoom out or in | Wheel down or up, or press − or + | Pinch together or spread two fingers on the field |
+| Reset zoom | 0 | Cycle the magnifier back to Default |
+| Level camera | C | Drag vertically |
 | Move and sprint | WASD, hold F to sprint | Left stick, push fully to sprint |
 | Jump | Space | Up arrow |
 | Primary and secondary | Left and right mouse | Fire and Alt |
@@ -28,6 +31,8 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Read terrain map | M | Pause → Terrain map |
 | Take a cyan launch pad | Space or E | Up arrow or Use |
 | Pause and inspect build | P or Tab | Pause icon |
+
+Open **Controls & view** from the hangar or pause menu to set camera distance, adjust mouse and touch sensitivity separately, invert vertical aiming or switch F between hold and toggle. Preferences are saved in this browser when local storage is available. Zoom increases camera distance by up to 30%. The touch magnifier cycles through the original view, +15% and +30%. The camera moves closer near obstacles and returns to your chosen distance when clear.
 
 Desktop play supports landscape, square and portrait windows. Resize during a run to adjust the view. On touchscreen computers the controls follow the last input, so a mouse click or keypress returns to desktop controls.
 

@@ -84,6 +84,53 @@ function dummy(r, type = 0, distance = 3) {
   r.step(0.02)
   return e
 }
+test('zoom moves the camera along the sightline without extending unguided range or assist', async () => {
+  const { aimPoint } = await import('./combat.js')
+  const r = game()
+  r.enemies = []
+  r.spawnIn = 999
+  r.pitch = 0
+  r.step(0.02)
+  const before = aimPoint(r)
+  const origin = r.cam.position.clone()
+  const direction = r.dir.clone()
+  r.controls.zoom = 30
+  advance(r, 1.2)
+  assert.ok(r.cam.position.distanceTo(origin) > 2.2)
+  assert.ok(before.distanceTo(aimPoint(r)) < 1e-5)
+  assert.ok(direction.distanceTo(r.dir) < 1e-5)
+  const e = r.spawn(1, r.p.x, r.p.z - 10)
+  e.p.copy(origin).addScaledVector(direction, 17)
+  r.aim()
+  assert.equal(r.target, e)
+  e.p.x += 1.75
+  r.aim()
+  assert.equal(r.target, undefined)
+  r.stage = 1
+  r.enter()
+  assert.ok(Math.abs(r.cameraGap - 7.53 * 1.3) < 1e-6)
+})
+
+test('a short jump tap between frames is consumed once and sprint can toggle independently', () => {
+  const r = game()
+  r.press('Space')
+  r.keys.delete('Space')
+  r.step(0.02)
+  assert.ok(r.air > 0)
+  advance(r, 1.08)
+  assert.equal(r.air, 0)
+  r.controls.toggleSprint = true
+  r.press('KeyF')
+  r.keys.delete('KeyF')
+  r.press('KeyW')
+  const start = r.p.clone()
+  r.step(0.04)
+  assert.ok(start.distanceTo(r.p) > r.k.speed * 0.04 * 1.4)
+  r.press('KeyF')
+  r.keys.delete('KeyF')
+  assert.equal(r.sprinting, false)
+})
+
 test('all nine pilots can deploy and attacks only damage after a windup', () => {
   assert.equal(kits.length, 9)
   for (let id = 0; id < kits.length; id++) {
