@@ -441,29 +441,32 @@ h3 {
   height: 100%;
   background: var(--o);
 }
-#objective {
-  top: 15%;
-  font-size: 1.17rem;
+#mission {
+  top: calc(6% + 5.7rem);
+  right: 5.7%;
+  width: 13.7rem;
+  display: grid;
+  gap: 0.35rem;
 }
 #combat-state {
-  right: 3%;
-  top: 29%;
-  width: 15.2rem;
   display: grid;
   gap: 0.1rem;
   padding: 0.42rem 0.7rem;
   border-left: 0.2rem solid #82edff;
-  background: linear-gradient(100deg, #0c1126d9, #11132980);
+  background: linear-gradient(100deg, #0c1126f5, #111329bc);
   font-size: 0.95rem;
   letter-spacing: 0.06em;
 }
+#combat-state:empty { display: none; }
+#combat-state:has(.danger) { border-color: #ff6c62; background: #370c1adc; }
+#combat-state:has(.momentum) { border-color: #ffdb68; }
 #combat-state b {
   font-size: 1.18rem;
   letter-spacing: 0.12em;
 }
 #combat-state span {
-  color: #b9c7df;
-  font: 600 0.84rem Barlow, sans-serif;
+  color: #e5efff;
+  font: 600 1rem Barlow, sans-serif;
   letter-spacing: 0.02em;
   text-transform: none;
 }
@@ -541,7 +544,7 @@ h3 {
   box-shadow: 0 0 0.7rem #74edff6b, inset 0 0 0 1px #a6ffff66;
 }
 #bar button.cooling {
-  filter: saturate(0.54) brightness(0.78);
+  filter: saturate(0.64);
 }
 #bar svg,
 #bag svg {
@@ -563,7 +566,8 @@ h3 {
   inset: 0;
   display: grid;
   place-items: center;
-  background: #090820ba;
+  background: conic-gradient(#090820dc var(--remaining), #0908204a 0);
+  text-shadow: 0 1px 3px #050620;
   color: white;
   font-size: 2rem;
 }
@@ -639,6 +643,28 @@ article * {
 article h2 {
   margin-bottom: 1rem;
 }
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 1rem 0;
+  gap: 0.4rem;
+  font: 700 1rem var(--h);
+  text-transform: uppercase;
+  color: #bbc7dd;
+  text-align: center;
+}
+.score-grid div {
+  padding: 0.55rem 0;
+  background: linear-gradient(145deg, #253146, #191d2c);
+  border-bottom: 2px solid #7af5ff;
+}
+.score-grid b {
+  display: block;
+  font-size: 1.55rem;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.score-grid div:nth-child(3) { border-color: #ffdb68; }
 article p {
   font-size: 1.21rem;
   line-height: 1.55;
@@ -1068,8 +1094,7 @@ header button,
   flex: 1;
   border-bottom: 0.34rem solid #83d335;
 }
-#clock,
-#objective {
+#clock {
   right: 5.7%;
   width: 13.7rem;
   text-align: center;
@@ -1115,7 +1140,8 @@ header button,
   filter: drop-shadow(0 1px 1px black);
 }
 #objective {
-  top: 17.6%;
+  width: 100%;
+  text-align: center;
   background: linear-gradient(#101329bb, #0b0d247d);
   padding: 0.77rem;
 }
@@ -1236,9 +1262,6 @@ header button,
 .touch #bar button:last-child {
   width: 5.65rem;
   height: 5.65rem;
-}
-.touch #objective {
-  top: 18%;
 }
 .touch #gold {
   left: 3%;
@@ -1499,7 +1522,7 @@ article:has(.atlas) button {
     padding: 0.64rem;
   }
   #clock,
-  #objective,
+  #mission,
   #bar {
     right: 3%;
   }
@@ -1513,15 +1536,11 @@ article:has(.atlas) button {
     height: auto;
     aspect-ratio: 1;
   }
-  #objective,
-  .touch #objective,
+  #mission,
   #squad {
     top: calc(2% + 6.5rem);
   }
   #combat-state {
-    top: calc(2% + 17.1rem);
-    right: 3%;
-    width: min(45%, 13rem);
     padding: 0.35rem 0.52rem;
     font-size: 0.82rem;
   }
@@ -1529,7 +1548,7 @@ article:has(.atlas) button {
     font-size: 1rem;
   }
   #combat-state span {
-    font-size: 0.74rem;
+    font-size: 1rem;
   }
   #boss {
     top: calc(2% + 5rem);

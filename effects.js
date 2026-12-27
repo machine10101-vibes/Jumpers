@@ -2,6 +2,51 @@ import * as T from 'three'
 import { V, tau, mesh, group, bake, rod, orb, put } from './models.js'
 import { glow } from './world.js'
 
+// A moving rim on a shared shell keeps air hits visible above uneven ground.
+const shell = new T.SphereGeometry(1, 32, 18)
+export function shockwave(r, center, color, radius) {
+  const material = new T.ShaderMaterial({
+    uniforms: { tint: { value: new T.Color(color) }, age: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexShader: `
+      varying vec3 local;
+      varying float facing;
+      void main() {
+        local = position;
+        vec4 p = modelViewMatrix * vec4(position,1.);
+        facing = dot(normalize(normalMatrix * normal),normalize(-p.xyz));
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      varying vec3 local;
+      varying float facing;
+      uniform float age;
+      uniform vec3 tint;
+      void main() {
+        float rim = pow(1.-clamp(facing,0.,1.),4.);
+        float belt = abs(local.y + .28*local.x - .16*sin(4.*age));
+        float band = 1.-smoothstep(.006,.047,belt);
+        float ripple = 1.-smoothstep(.0,.018,abs(belt-.12-.25*age));
+        float light = (.9*rim + band + .42*ripple)*(1.-age)*(1.-age);
+        gl_FragColor=vec4(mix(tint,vec3(1.),.65*band),light);
+        #include <colorspace_fragment>
+      }`,
+  })
+  material.userData.temp = true
+  const o = new T.Mesh(shell, material)
+  o.position.copy(center)
+  r.scene.add(o)
+  r.fx.push({
+    o, life: 0.36,
+    update(f) {
+      o.scale.setScalar(radius * (0.32 + 0.68 * (1 - (1 - f) ** 3)))
+      material.uniforms.age.value = f
+    },
+  })
+}
+
 // A tapered strip with a white cutting edge and a translucent, fading wake.
 export function arc(r, center, color, range, yaw, tilt = 0, span = 3.44, life = 0.267) {
   const geo = new T.PlaneGeometry(1, 1, 44, 1),

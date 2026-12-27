@@ -92,14 +92,22 @@ export function draw(r) {
         )
         .join(''),
   )
-  const combatLabel = r.flash > 0
-    ? '<b class="danger">DANGER</b><span>Incoming hit</span>'
-    : r.cast && !r.cast.released
-      ? '<b class="aiming">AIMING</b><span>Release locked at the reticle</span>'
-      : r.streak > 1
-        ? '<b class="momentum">' + r.streak + '× MOMENTUM</b><span>' + Math.ceil(r.streakTimer) + 's chain window</span>'
-        : '<b class="ready">READY</b><span>Build a kill chain</span>'
-  html('combat-state', combatLabel)
+  const threat = r.incoming()
+  const state = (style, title, hint) =>
+    '<b class="' + style + '">' + title + '</b><span>' + hint + '</span>'
+  let status = ''
+  if (threat) {
+    const lane = threat.kind === 'rail'
+    status = state('danger', lane ? 'Sidestep' : 'Jump or dodge',
+      ({ rail: 'Rail', slam: 'Slam', bite: 'Bite', mortar: 'Mortar' })[threat.kind] +
+      ' · ' + (Math.ceil(threat.seconds * 10) / 10).toFixed(1) + 's')
+  } else if (r.flash > 0) status = state('danger', '−' + r.lastLoss + ' HP', 'Hit taken')
+  else if (t - r.lastPerfect < 1.2) status = state('ready', 'Perfect evade', '30% utility cooldown refunded')
+  else if (r.streak) status = state('momentum', r.streak + '× momentum',
+    (5 - r.streak % 5) + ' to bounty · ' + Math.ceil(r.streakTimer) + 's')
+  else if (r.cast && !r.cast.released && r.cast.i !== 0)
+    status = state('aiming', 'Aiming', (r.cast.i === 4 ? gear[r.activeGear] : r.k.skills[r.cast.i])[0])
+  html('combat-state', status)
   $('boss').hidden = !boss || boss.hp <= 0
   if (boss)
     html(
@@ -162,11 +170,16 @@ export function draw(r) {
   )
   $('intro').style.opacity = Math.min(1, 2.65 - age)
   r.labels.forEach((el, i) => {
-    let str = r.cd[i] > 0.22 ? String(Math.ceil(r.cd[i])) : ''
+    const cd = r.cd[i]
+    const str = !i || cd <= 0 ? '' : cd >= 1 ? String(Math.ceil(cd)) : (Math.ceil(cd * 10) / 10).toFixed(1)
     if (str !== el.textContent) el.textContent = str
     const button = el.parentElement
-    button?.classList?.toggle('cooling', r.cd[i] > 0.22)
-    button?.classList?.toggle('ready', r.cd[i] <= 0.22)
+    button?.classList?.toggle('cooling', cd > 0)
+    button?.classList?.toggle('ready', cd <= 0)
+    if (i && cd > 0) {
+      const duration = (i === 4 ? gear[r.activeGear] : r.k.skills[i])[3]
+      el.style?.setProperty('--remaining', Math.ceil(100 * cd / duration) + '%')
+    }
   })
   c.clearRect(0, 0, w, h)
   function project(point, y = 0) {
@@ -203,7 +216,7 @@ export function draw(r) {
     text(
       ...q,
       d < 9 ? o.type + (price ? ' $' + price : '') : price ? '$' + price : '◇',
-      price ? '#ffe58b' : '#a2ffff',
+      r.shortfall(o) ? '#ffb49b' : price ? '#ffe58b' : '#a2ffff',
       d < 14 ? 15 : 13,
     )
   }
@@ -214,6 +227,11 @@ export function draw(r) {
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
     c.fillRect(x - width / 2 - 2, y - 2, width + 4, 6 * s)
+    if (e.chip && t - e.chip.at < 0.46) {
+      const lost = (e.chip.hp - e.hp) * Math.min(1, (0.46 - t + e.chip.at) / 0.32)
+      c.fillStyle = '#ffefbf'
+      c.fillRect(x - width / 2, y, width * (e.hp + lost) / e.max, 3 * s)
+    }
     c.fillStyle = e.elite === 2 ? '#7fffff' : e.elite ? '#ff7d39' : '#ff5360'
     c.fillRect(x - width / 2, y, (width * e.hp) / e.max, 3 * s)
     if (e.cue) {
@@ -228,7 +246,10 @@ export function draw(r) {
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
-      text(...q, n.crit ? 'CRIT ' + n.dmg : n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
+      const drift = (n.crit ? -1 : 1) * (19 + (0.72 - n.life) * 33)
+      const label = (n.crit ? 'CRIT ' : '') + n.dmg + (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
+      text(q[0] + drift * s, q[1] - (n.crit ? 39 : 17) * s, label,
+        n.crit ? '#ffdd55' : 'white', (n.crit ? 22 : 18) * (1 + 0.32 * pop ** 2))
       c.globalAlpha = 1
     }
   }

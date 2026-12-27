@@ -188,9 +188,9 @@ function release(r, a, m, j) {
       if (damage >= 30) sparks(r, e.p.clone(), col, 0.51)
     }
   }
-  const front = r.live
-    .filter((e) => e.p.clone().sub(r.p).normalize().dot(a.dir) > 0.18)
-    .sort((x, y) => x.p.distanceToSquared(r.p) - y.p.distanceToSquared(r.p))
+  // Only scan for automatic follow-ups when the skill actually needs one.
+  const nearby = () => r.visibleTargets(r.p, 72, 1.53)
+  const forward = () => nearby().filter(e => e.p.clone().sub(r.p).normalize().dot(a.dir) > 0.18)
   r.tone(
     a.melee ? 870 : i ? 248 : 395,
     a.melee ? 0.19 : i ? 0.25 : 0.1,
@@ -210,7 +210,7 @@ function release(r, a, m, j) {
       sparks(r, point, col, 1.86)
     } else if (id < 4)
       shoot(target, [15, 39, 34, 11][id], [0.7, 1, 1, 0.52][id], id === 1 ? 0.064 : 0.03)
-    else if (id === 8) shoot(target?.hp > 0 ? target : front[0], 25, 0.61)
+    else if (id === 8) shoot(target?.hp > 0 ? target : forward()[0], 25, 0.61)
     else if (a.melee) sweep(r, a, col, id === 4 ? 54 : id === 6 ? 34 : 92)
     else {
       const power = id === 4 ? 92 : id === 6 ? 42 : 137
@@ -224,10 +224,7 @@ function release(r, a, m, j) {
   if (i === 1) {
     if (id === 0 || id === 4) pierce(r, m, point, '!#5bffff', id === 4 ? 162 : 107, 2.65)
     else if (id === 1 || id === 6) {
-      const enemies =
-        id === 6
-          ? front
-          : r.live.sort((a, b) => a.p.distanceToSquared(r.p) - b.p.distanceToSquared(r.p))
+      const enemies = id === 6 ? forward() : nearby()
       for (const e of enemies.slice(0, 5)) shoot(e, id === 1 ? 67 : 86, 0.8)
       if (!enemies.length) r.beam(m, point, col)
     } else if (id === 5) eruption(r, a, j, 4.5, 72)
@@ -249,7 +246,8 @@ function release(r, a, m, j) {
   }
   switch (id) {
     case 0: {
-      let e = target?.hp > 0 ? target : r.live[0]
+      const candidates = nearby()
+      const e = candidates.includes(target) ? target : candidates[0]
       const tip = m.clone().add(V(Math.sin(j * 3.4) * 3, 2 + Math.random() * 4, 1))
       r.beam(m, tip, '!#ffb85e', 0.048, 0.2)
       r.beam(tip, e?.p || point, '!#ff763d', 0.075, 0.21)
@@ -281,6 +279,7 @@ function release(r, a, m, j) {
       pierce(r, m, point, col, 101, 2.86)
       break
     case 6: {
+      const front = forward()
       const e = front[j % front.length]
       arc(r, e?.p || point, col, 2.8, a.yaw, j % 2 ? -0.8 : 0.8)
       shoot(e, 69, 0.52)

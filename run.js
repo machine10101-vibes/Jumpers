@@ -1,4 +1,4 @@
-import { LIMIT, START, gateSite, clearPath } from './terrain.js'
+import { LIMIT, START, gateSite, clearPath, obstacles } from './terrain.js'
 import {
   animatePads,
   buildRoutes,
@@ -6,7 +6,7 @@ import {
   launch,
   scatterLoot,
   openSite,
-  pillars,
+  updateStations,
 } from './traversal.js'
 import { animateEnemy, fall, impact, hurt, tintPilot } from './impact.js'
 import { collapse, locomotion } from './motion.js'
@@ -17,7 +17,7 @@ import { kits, gear, items, scale, route, payment, scrap, proc } from './rules.j
 import { beast, lords } from './foes.js'
 import { icon } from './icons.js'
 import { windup, animatePilot } from './combat.js'
-import { charge, sparks, arc, warning, energyColumn, fracture } from './effects.js'
+import { charge, sparks, arc, warning, energyColumn, fracture, shockwave } from './effects.js'
 import { draw, clock } from './hud.js'
 const rand = Math.random,
   ri = (n) => Math.floor(n * rand()),
@@ -40,10 +40,7 @@ export class Run {
     this.streakTimer = 0
     this.perfectDodges = 0
     this.totalDamage = 0
-    this.lastPerfect = -99
-    this.impactPulse = 0
-    this.cameraJolt = 0
-    this.lastCrit = false
+    this.bestStreak = 0
     this.xp = 0
     this.inv = Array(10).fill(0)
     this.hp = this.max
@@ -86,6 +83,7 @@ export class Run {
     if (this.scene) dispose(this.scene)
     this.scene = new T.Scene()
     landscape(this.scene, this.stage)
+    this.obstacles = obstacles(this.stage)
     this.burstLight = new T.PointLight('#ffffff', 0, 8, 1.65)
     this.scene.add(this.burstLight)
     this.model = pilot(this.id, this.alt)
@@ -107,6 +105,10 @@ export class Run {
     this.fx = []
 
     this.buffer.clear()
+    this.jumpUntil = -1
+    this.evaded = false
+    this.lastPerfect = -99
+    this.lastLoss = 0
     this.cast = null
     this.combo = this.side = 0
     this.comboAt = -2
@@ -152,9 +154,6 @@ export class Run {
     if (this.stage === 4)
       for (let s of [-1, 1]) this.add('Prong', this.gate.x + s * 4.7, this.gate.z)
     buildRoutes(this)
-    this.add('Chest', -3, START - 7)
-    this.add('Market', 5, START - 6)
-    this.add('Drone', -8, START - 3)
     // Preserve a reliable crafting stop near the middle of every run.
     types.slice(3).forEach((type, i) => {
       const cx = [-15, 15, 14, -14][i],
@@ -170,6 +169,7 @@ export class Run {
       this.add(type, cx, cz)
     })
     scatterLoot(this)
+    updateStations(this)
     for (let d of this.drones) {
       d.model = station('Drone')
       this.scene.add(d.model)
@@ -221,6 +221,9 @@ export class Run {
   price(o) {
     return Math.ceil((costs[types.indexOf(o.type)] || 0) * this.stats.price)
   }
+  shortfall(o) {
+    return Math.max(0, this.price(o) - this.gold)
+  }
   near() {
     return this.objects
       .filter(
@@ -254,7 +257,8 @@ export class Run {
       case 'Scrapper':
         return 'Scrap up to 10 of one item'
       default:
-        return o.type + ' · $' + this.price(o)
+        return o.type + ' · $' + this.price(o) +
+          (this.shortfall(o) ? ' · Need $' + this.shortfall(o) + ' more' : '')
     }
   }
   say(text) {
@@ -271,19 +275,20 @@ export class Run {
       regions[this.stage][0] +
       ' · ' +
       clock(this.t) +
-      '</p><p>Equipment · ' +
+      '</p><div class="score-grid">' +
+      [
+        ['Kills', this.kills],
+        ['Damage', this.totalDamage.toLocaleString()],
+        ['Best chain', this.bestStreak + '×'],
+        ['Evades', this.perfectDodges],
+      ].map(([label, value]) => '<div><b>' + value + '</b>' + label + '</div>').join('') +
+      '</div><p>Equipment · ' +
       gear[this.activeGear][0] +
       ' — ' +
       gear[this.activeGear][1] +
-      '</p><p>Run score · ' +
-      this.kills +
-      ' kills · ' +
-      this.totalDamage.toLocaleString() +
-      ' damage · ' +
-      this.streak +
-      '× momentum · ' +
-      this.perfectDodges +
-      ' perfect evades</p>' +
+      '</p><p>Health ' + Math.ceil(this.hp) + ' / ' + this.max +
+      ' &nbsp; · &nbsp; XP ' + this.xp + ' / ' + this.need +
+      ' &nbsp; · &nbsp; ' + this.streak + '× chain</p>' +
       this.inv
         .map((n, i) => (n ? '<p>' + n + ' × ' + items[i][0] + ' — ' + items[i][1] + '</p>' : ''))
         .join('')
@@ -317,14 +322,15 @@ export class Run {
       this.say(this.planet ? 'Planet aligned · loop' : 'Moon aligned · finale')
       return
     }
-    if (cost > this.gold) {
-      this.say('Need $' + (cost - this.gold) + ' more')
+    if (this.shortfall(o)) {
+      this.say('Need $' + this.shortfall(o) + ' more')
       return
     }
     const spend = () => {
       this.gold -= cost
       o.used = true
-      dispose(o.model)
+      // Stations share geometry. Release it when the region is unloaded.
+      o.model.visible = false
       this.puff(o.p, '!#ffcb55')
     }
     const pick = (title, arr, fn) =>
@@ -444,7 +450,11 @@ export class Run {
       for (let j = 0; j < 12; j++) {
         x = clamp(this.p.x + Math.sin(a + j * 2.4) * r)
         z = clamp(this.p.z + Math.cos(a + j * 2.4) * r)
-        if (dist(this.p, { x, z }) > 12 && pillars.every((p) => dist({ x, z }, p) > 2)) break
+        if (
+          dist(this.p, { x, z }) > 12 &&
+          this.obstacles.every((p) => dist({ x, z }, p) > p.radius + 1)
+        )
+          break
       }
     }
     x = clamp(x)
@@ -489,14 +499,20 @@ export class Run {
   beam(a, b, color = '!#ffd08b', r = 0.038, life = 0.11) {
     if (a.distanceToSquared(b) < 0.0001) return
     if (r >= 0.15) return energyColumn(this, a, b, color, r, life)
-    let o = rod(this.scene, color, a, b, r)
-    this.fx.push({ o, life })
-    if (r < 0.15) {
-      let flash = glow(this.scene, color.replace('!', ''), ...a.toArray(), 1.65)
-      this.fx.push({ o: flash, life: 0.083 })
-      const flare = glow(this.scene, color.replace('!', ''), ...b.toArray(), 2.34)
-      this.fx.push({ o: flare, life: 0.131 })
-    }
+    const o = rod(this.scene, color, a, b, r)
+    const start = a.clone(), end = b.clone()
+    const core = rod(this.scene, '!#fffceb', start, end, r * 1.15, 0.24)
+    core.scale.y *= 0.34
+    const flash = glow(this.scene, color.replace('!', ''), ...a.toArray(), 1.65)
+    const flare = glow(this.scene, color.replace('!', ''), ...b.toArray(), 2.34)
+    this.fx.push(
+      { o, life, update(f) { o.scale.x = o.scale.z = r * (1 - f * f) } },
+      { o: core, life: life * 0.72, update(f) {
+        core.position.lerpVectors(start, end, 0.17 + f * 0.65)
+      } },
+      { o: flash, life: 0.083 },
+      { o: flare, life: 0.131 },
+    )
   }
   puff(p, c) {
     const flare = glow(this.scene, c.slice(1), ...p.toArray(), 4)
@@ -516,22 +532,31 @@ export class Run {
       rand() < 0.05 + 0.1 * this.inv[2] ||
       (this.id === 2 && (this.stealth > 0 || e.face.dot(this.p.clone().sub(e.p)) < 0))
     let dmg = Math.round(base * this.amp * (crit ? 2 : 1))
-    this.totalDamage += dmg
+    this.totalDamage += Math.min(dmg, e.hp)
+    if (!e.chip || this.t - e.chip.at > 0.46) e.chip = { hp: e.hp }
+    e.chip.at = this.t
     this.impactPulse = Math.max(this.impactPulse, crit ? 0.52 : 0.24)
     this.cameraJolt = Math.max(this.cameraJolt, Math.min(0.12, 0.018 + dmg / 3600))
     this.lastCrit = crit
     e.hp -= dmg
     impact(this, e, dmg, crit, source)
-    this.numbers.push({
-      p: e.p.clone().add(V(rand() - 0.5, e.boss ? 2 : 0.73, 0)),
-      dmg,
-      crit,
-      life: 0.72,
-    })
+    // Group a short burst per target, keeping critical rolls separate.
+    const previous = this.numbers.find((n) => n.enemy === e && n.crit === crit && this.t - n.start < 0.27)
+    if (previous) {
+      previous.dmg += dmg
+      previous.hits++
+      previous.life = 0.72
+    } else {
+      this.numbers.push({
+        p: e.p.clone().add(V(0, e.boss ? 2 : 0.73, 0)),
+        enemy: e, start: this.t, hits: 1, dmg, crit, life: 0.72,
+      })
+    }
     if (e.hp <= 0) {
       this.puff(e.p, e.boss ? '!#ff6735' : '!#ffd475')
       this.kills++
       this.streak = this.streakTimer > 0 ? this.streak + 1 : 1
+      this.bestStreak = Math.max(this.bestStreak, this.streak)
       this.streakTimer = 5.5
       this.gold += (e.boss ? 49 : e.elite ? 19 : 8) * (this.mods[1] ? 2 : 1)
       if (this.streak % 5 === 0) {
@@ -580,12 +605,14 @@ export class Run {
     if (this.done) return
     if (this.immune > 0) {
       const activeDodge = this.dash > 0 || this.stealth > 0 || (this.id === 7 && this.guard.visible)
-      if (activeDodge && this.t - this.lastPerfect > 0.34) {
+      if (activeDodge && !this.evaded) {
+        this.evaded = true
+        this.cd[2] = Math.max(0, this.cd[2] - this.k.skills[2][3] * 0.3)
         this.lastPerfect = this.t
         this.perfectDodges++
         this.impactPulse = Math.max(this.impactPulse, 0.42)
         this.lastCrit = false
-        this.say('Perfect evade')
+        shockwave(this, this.p.clone().add(V(0, 1.2, 0)), '#62ffff', 2.4)
         this.tone(690, 0.12, 0.04, 'triangle', 1240)
         sparks(this, this.p.clone().add(V(0, 1.3, 0)), '!#7ff8ff', 0.72)
       }
@@ -595,6 +622,7 @@ export class Run {
     this.streak = 0
     this.streakTimer = 0
     const loss = (amount * this.stats.power) / (1 + 0.2 * this.inv[8])
+    this.lastLoss = Math.ceil(Math.min(loss, this.hp))
     this.hp -= loss
     hurt(this, source, loss)
     this.flash = 0.31
@@ -605,6 +633,12 @@ export class Run {
     if (elite === 2) this.slow = 1.7
     this.tone(147, 0.21, 0.079, 'triangle', 45)
     if (this.hp <= 0) this.end(false)
+  }
+  visibleTargets(from, range, lift = 0) {
+    const distance = e => e.p.distanceToSquared(from)
+    return this.live
+      .filter(e => distance(e) <= range * range && clearPath(from, e.p, this.stage, lift))
+      .sort((a, b) => distance(a) - distance(b))
   }
   aim() {
     let cam = this.cam,
@@ -643,6 +677,7 @@ export class Run {
   }
   press(key) {
     this.keys.add(key)
+    if (key === 'Space') this.jumpUntil = this.t + 0.15
     const i = hotkeys.indexOf(key === 'ShiftRight' ? 'ShiftLeft' : key)
     if (i !== -1)
       this.buffer.set(
@@ -656,6 +691,7 @@ export class Run {
       equip = this.activeGear,
       def = i === 4 ? gear[equip] : this.k.skills[i]
     if (i === 2) {
+      this.evaded = false
       this.model.utilityAt = this.t
       this.tone(420, 0.24, 0.07, 'triangle', 51)
       if (id === 2) {
@@ -685,6 +721,7 @@ export class Run {
       this.say(this.swap ? 'Siege cannon' : 'Rotor cannon')
       this.tone(89, 0.43)
       this.labels[4].parentElement.querySelector('svg').outerHTML = icon(gear[this.activeGear][2])
+      this.labels[4].parentElement.title = gear[this.activeGear].slice(0, 2).join(' · ')
     } else if (!windup(this, i)) return false
     if (i !== 0) this.cd[i] = def[3]
     return true
@@ -747,6 +784,22 @@ export class Run {
     }
     if (e.boss) this.tone(290, c.lock, 0.043, 'sine', 920)
   }
+  inZone({ dir, center, rad, length }) {
+    if (!dir) return dist(this.p, center) <= rad && this.air < 1.58
+    const dx = this.p.x - center.x, dz = this.p.z - center.z
+    const along = dir.x * dx + dir.z * dz
+    return along >= 0 && along <= length && Math.abs(dir.x * dz - dir.z * dx) <= rad
+  }
+  incoming() {
+    let first = null
+    for (const e of this.enemies) {
+      const c = e.cue
+      if (!c?.locked || e.hp <= 0 || !c.zones.some(z => this.inZone(z))) continue
+      const seconds = c.wind + c.lock - c.elapsed
+      if (!first || seconds < first.seconds) first = { kind: c.kind, seconds }
+    }
+    return first
+  }
   releaseCue(e, c) {
     e.attacks++
     e.lastKind = c.kind
@@ -760,10 +813,7 @@ export class Run {
     for (const z of c.zones) {
       const { dir, center, rad, dmg, length } = z
       if (dir) {
-        const delta = this.p.clone().sub(center),
-          along = dir.dot(delta)
-        if (along >= 0 && along <= length && Math.abs(dir.x * delta.z - dir.z * delta.x) <= rad)
-          this.harm(dmg, 0, e.p)
+        if (this.inZone(z)) this.harm(dmg, 0, e.p)
         let start = e.p.clone().add(V(0, 0.44, 0))
         // Follow the floor profile using the same axis as the warning.
         for (let j = 1; j <= 10; j++) {
@@ -776,7 +826,7 @@ export class Run {
         }
         this.tone(103, 0.46, 0.097, 'sawtooth', 32)
       } else {
-        if (dist(this.p, center) <= rad && this.air < 1.58)
+        if (this.inZone(z))
           this.harm(dmg, e.elite || (this.stage === 2 && e.boss ? 2 : 0), e.p)
         const p = V(center.x, this.ground(center.x, center.z) + 0.18, center.z)
         const color = e.elite === 2 ? '!#44eeff' : '!#ff673a'
@@ -899,7 +949,9 @@ export class Run {
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
     this.guard.visible = this.id === 7 && this.dash > 0
-    if (!this.flight && !this.air && k('Space')) {
+    const jumpRequested = !this.flight && !this.air && (k('Space') || this.jumpUntil >= this.t)
+    if (jumpRequested) {
+      this.jumpUntil = -1
       const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
       if (pad) launch(this, pad)
     }
@@ -947,19 +999,19 @@ export class Run {
     this.p.x = clamp(this.p.x)
     this.p.z = clamp(this.p.z)
     if (!flying) {
-      for (const { x, z } of pillars) {
+      for (const { x, z, radius } of this.obstacles) {
         const dx = this.p.x - x,
           dz = this.p.z - z,
           d = Math.hypot(dx, dz)
-        if (d < 1.52) {
-          this.p.x = x + (d ? dx / d : 1) * 1.52
-          this.p.z = z + (d ? dz / d : 0) * 1.52
+        if (d < radius) {
+          this.p.x = x + (d ? dx / d : 1) * radius
+          this.p.z = z + (d ? dz / d : 0) * radius
         }
       }
     }
     const y = this.ground(this.p.x, this.p.z)
     if (!flying) {
-      if (this.air === 0 && k('Space')) this.jump = 10.5
+      if (jumpRequested) this.jump = Math.max(this.jump, 10.5)
       // In the air use absolute height, so rising slopes catch the feet
       // and a downhill jump continues smoothly over a lip.
       if (this.air > 0 || this.jump > 0) {
@@ -994,11 +1046,12 @@ export class Run {
     this.followDistance += (distance - this.followDistance) * (1 - Math.exp(-dt * 9))
     let gap = this.followDistance
     // Pull the camera forward when a masonry support would hide the player.
-    for (const { x, z } of pillars) {
+    for (const { x, z, radius } of this.obstacles) {
+      if (Math.abs(x - focus.x) > gap + radius || Math.abs(z - focus.z) > gap + radius) continue
       let rel = focus.clone().sub(V(x, focus.y, z)),
         along = rel.dot(view)
-      if (along > 0 && along < gap + 1 && rel.addScaledVector(view, -along).length() < 1.43)
-        gap = Math.max(1.48, along - 1.52)
+      if (along > 0 && along < gap + radius && rel.addScaledVector(view, -along).length() < radius)
+        gap = Math.max(1.48, along - radius)
     }
     // Trace the full boom. Testing only the lens misses a crest in between.
     for (let d = 1.4; d <= gap; d += 0.42) {
@@ -1012,7 +1065,7 @@ export class Run {
     cp.y = Math.max(cp.y, this.ground(cp.x, cp.z) + 0.56)
     this.cam.lookAt(cp.clone().add(view))
     this.cam.updateMatrixWorld()
-    if (this.cameraJolt > 0) {
+    if (this.shake !== false && this.cameraJolt > 0) {
       const kick = this.cameraJolt * (0.45 + 0.55 * Math.sin(this.t * 41) ** 2)
       this.cam.position.x += Math.sin(this.t * 53) * kick
       this.cam.position.y += Math.cos(this.t * 47) * kick * 0.7
@@ -1061,6 +1114,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    updateStations(this)
     animatePads(this)
     tintPilot(this)
     for (let i = 0; i < 5; i++) this.cd[i] = Math.max(0, this.cd[i] - dt)
@@ -1077,6 +1131,16 @@ export class Run {
         this.buffer.delete(i)
     }
     if (!inFlight && this.cast) animatePilot(this, 0)
+    // Retire stragglers left several hills behind. Keep bosses and
+    // committed attacks alive and never award a kill for travelling.
+    if (this.spawnIn <= 0) {
+      this.enemies = this.enemies.filter((e) => {
+        if (e.boss || e.cue || e.hp <= 0 || dist(this.p, e.p) < 128) return true
+        dispose(e.m)
+        dispose(e.shade)
+        return false
+      })
+    }
     if (this.spawnIn <= 0 && this.enemies.length < (this.mods[0] ? 34 : 20)) {
       this.spawnIn = Math.max(1.17, 3.55 - this.stats.pressure * 0.21) * (this.boss ? 0.73 : 1)
       for (let n = 0; n < (this.mods[0] ? 2 : 1); n++) this.spawn(ri(3))
@@ -1091,8 +1155,8 @@ export class Run {
           this.hp = Math.min(this.max, this.hp + 6)
           this.beam(m.position, this.p, '!#85fb8c')
         } else {
-          let e = this.live.sort((a, b) => dist(a.p, this.p) - dist(b.p, this.p))[0]
-          if (e && dist(e.p, this.p) < 29) {
+          const e = this.visibleTargets(m.position, 29)[0]
+          if (e) {
             this.beam(m.position, e.p, '!#75eaff')
             this.hit(e, 26, 0.45, new Set(), m.position)
           }
@@ -1158,8 +1222,6 @@ export class Run {
     this.popup(
       won ? 'Moon secured' : 'Signal lost',
       '<p>' +
-        this.kills +
-        ' kills · ' +
         this.loops +
         ' loops · $' +
         this.gold +

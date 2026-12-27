@@ -20,7 +20,7 @@ function game(id = 0) {
   }
   return new Run(
     { id, mode: 1, equip: 0, mods: [] },
-    { cam: new T.PerspectiveCamera(63, 16 / 9, 0.05, 240), $: () => el, tone: noop, popup: noop },
+    { cam: new T.PerspectiveCamera(63, 16 / 9, 0.05, 680), $: () => el, tone: noop, popup: noop },
   )
 }
 test('gate waits for both requirements, then planet and moon routes work', () => {
@@ -123,7 +123,9 @@ test('a tap between frames fires once and a salvo releases in eight beats', () =
   assert.equal(r.cast.index, 1)
   assert.ok(e.hp < before)
   advance(r, 1)
-  assert.equal(r.numbers.filter((n) => n.dmg === 39 || n.dmg === 78).length > 1, true)
+  const salvo = r.numbers.filter((n) => n.enemy === e)
+  assert.ok(salvo.reduce((sum, n) => sum + n.hits, 0) > 1)
+  for (const n of salvo) assert.equal(n.dmg, (n.crit ? 78 : 39) * n.hits)
 })
 test('boss rail locks before firing and stepping outside its bounds evades damage', () => {
   for (const move of [false, true]) {
@@ -136,6 +138,7 @@ test('boss rail locks before firing and stepping outside its bounds evades damag
     const aim = e.cue.target.clone()
     if (move) r.p.x += 3.35
     advance(r, 0.7)
+    assert.equal(r.incoming()?.kind, move ? undefined : 'rail')
     assert.deepEqual(e.cue.target, aim)
     assert.equal(r.hp, r.max)
     advance(r, 0.4)
@@ -187,11 +190,13 @@ test('shops, shrine, drone, scrap and crafting affect the same run inventory', (
   }
   r.gold = 0
   use('Chest')
+  assert.match(r.action(r.near()), /Need \$\d+ more/)
   assert.equal(
     r.inv.reduce((a, b) => a + b),
     0,
   )
   r.gold = 1000
+  assert.doesNotMatch(r.action(r.near()), /Need/)
   r.lock = noop
   r.popup = (_title, _body, options) => options[0][1]()
   for (let type of ['Chest', 'Market', 'Drone', 'Shrine']) use(type)
@@ -466,13 +471,13 @@ test('the lance finisher connects once if the tip has already passed a close ene
   assert.equal(behind.hp, behind.max)
 })
 
-test('expanded regions have 3x the playable area, walkable grades and level gate arenas', () => {
-  assert.ok(Math.abs((2 * LIMIT) ** 2 - 3 * 78 ** 2) < 1e-7)
+test('expanded regions have 5x the previous playable area, walkable grades and level gate arenas', () => {
+  assert.ok(Math.abs((2 * LIMIT) ** 2 - 5 * (78 * Math.sqrt(3)) ** 2) < 1e-7)
   for (let i = 0; i < 6; i++) {
     let lo = Infinity,
       hi = -Infinity
-    for (let x = -67; x <= 67; x += 2)
-      for (let z = -67; z <= 67; z += 2) {
+    for (let x = -LIMIT; x <= LIMIT; x += 1)
+      for (let z = -LIMIT; z <= LIMIT; z += 1) {
         const y = height(x, z, i)
         lo = Math.min(lo, y)
         hi = Math.max(hi, y)
@@ -482,7 +487,7 @@ test('expanded regions have 3x the playable area, walkable grades and level gate
         ])
           assert.ok(Math.abs(height(u, v, i) - y) < 1.2)
       }
-    assert.ok(hi - lo > 17)
+    assert.ok(hi - lo > 38)
     for (const [x, z] of clearings(i)) {
       const y = height(x, z, i)
       for (let a = 0; a < 2 * Math.PI; a += 0.13) {
@@ -534,7 +539,33 @@ test('ridges screen each gate at spawn while high ground reveals its sparks', ()
   }
 })
 
-test('all 36 launches clear the ground, and both summit caches reward exactly once per region', () => {
+test('the launch network in every region connects nine stops with return trips', () => {
+  for (let i = 0; i < 6; i++) {
+    const { pads } = routes(i)
+    const stops = new Map(pads.map(({ to }) => [to.join(','), to]))
+    assert.equal(stops.size, 9)
+    const edges = new Map([...stops.keys()].map((key) => [key, new Set()]))
+    for (const {
+      from: [x, z],
+      to,
+    } of pads) {
+      const near = [...stops].filter(([, [u, v]]) => Math.hypot(x - u, z - v) < 19)
+      assert.equal(near.length, 1)
+      const key = near[0][0]
+      assert.notEqual(key, to.join(','))
+      edges.get(key).add(to.join(','))
+    }
+    const seen = new Set(['0,' + START])
+    for (const start of seen)
+      for (const end of edges.get(start)) {
+        assert.ok(edges.get(end).has(start))
+        seen.add(end)
+      }
+    assert.equal(seen.size, stops.size)
+  }
+})
+
+test('all 144 launches clear the ground, and all summit caches reward exactly once per region', () => {
   const r = game(4)
   for (let i = 0; i < 6; i++) {
     if (i) {
@@ -542,8 +573,13 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
       r.enter()
     }
     assert.equal(r.p.z, START)
-    assert.equal(r.pads.length, 6)
-    assert.ok(r.objects.length >= 45)
+    assert.equal(r.pads.length, 24)
+    const loot = r.objects.filter((o) => ['Chest', 'Drone', 'Market', 'Shrine'].includes(o.type))
+    assert.ok(loot.length >= 100)
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        assert.ok(loot.some((o) => x * o.p.x > 75 && z * o.p.z > 75))
+      }
     for (const { p } of r.objects) {
       assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) <= LIMIT)
       assert.equal(p.y, r.ground(p.x, p.z))
@@ -557,6 +593,8 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
         r.keys.clear()
       }
       assert.ok(r.flight)
+      assert.ok(r.flight.duration < 2.5 && r.flight.lift < 40)
+      assert.ok(r.objects.every((o) => o.p.distanceTo(pad.goal) > 3))
       for (let j = 0; r.flight && j < 150; j++) {
         r.move(0.02)
         assert.ok(r.p.y >= r.ground(r.p.x, r.p.z) - 1e-5)
@@ -565,7 +603,7 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
       assert.ok(r.p.distanceTo(pad.goal) < 1e-6)
     }
     const caches = r.objects.filter((o) => o.type === 'Cache')
-    assert.equal(caches.length, 2)
+    assert.equal(caches.length, 3)
     for (const cache of caches) {
       const before = r.inv[cache.reward],
         enemies = r.live.length
@@ -578,7 +616,7 @@ test('all 36 launches clear the ground, and both summit caches reward exactly on
     }
     for (const x of [-1, 1])
       for (const z of [-1, 1]) {
-        r.p.set(x * 70, 0, z * 70)
+        r.p.set(x * (LIMIT + 5), 0, z * (LIMIT + 5))
         r.move(0.02)
         assert.equal(r.p.x, x * LIMIT)
         assert.equal(r.p.z, z * LIMIT)
@@ -670,19 +708,80 @@ test('kill momentum rewards an uninterrupted chain and expires cleanly', () => {
   }
   assert.equal(r.kills, 5)
   assert.equal(r.streak, 5)
+  assert.equal(r.totalDamage, 5)
   assert.equal(r.streakTimer, 5.5)
   assert.ok(r.gold > 40)
   advance(r, 5.7)
   assert.equal(r.streak, 0)
+  assert.equal(r.bestStreak, 5)
 })
 
 test('active dodge reports a perfect evade without changing health', () => {
   const r = game(7)
   const hp = r.hp
-  r.immune = 1
-  r.dash = 0.5
+  r.harm(80)
+  assert.equal(r.perfectDodges, 0)
+  r.skill(2)
   r.harm(80, 0, r.p.clone().add(new T.Vector3(4, 0, 0)))
   assert.equal(r.hp, hp)
   assert.equal(r.perfectDodges, 1)
   assert.ok(r.impactPulse > 0)
+  assert.ok(Math.abs(r.cd[2] - 4.9) < 1e-6)
+  advance(r, 0.44)
+  const cd = r.cd[2]
+  r.harm(80)
+  assert.equal(r.cd[2], cd)
+  assert.equal(r.perfectDodges, 1)
+})
+
+test('a tap just before landing jumps once and older taps expire', () => {
+  const r = game()
+  dummy(r, 1, 15)
+  const tap = () => {
+    r.press('Space')
+    r.keys.delete('Space')
+  }
+  tap()
+  advance(r, 0.2)
+  assert.ok(r.air > 0)
+  tap()
+  advance(r, 0.8)
+  assert.equal(r.air, 0)
+  tap()
+  advance(r, 0.79)
+  tap()
+  advance(r, 0.18)
+  assert.ok(r.air > 0 && r.jump > 0)
+  advance(r, 1)
+  assert.equal(r.air, 0)
+})
+
+test('rapid critical hits share one total per enemy and expire with the shockwave', () => {
+  const r = game()
+  const e = dummy(r)
+  r.inv[2] = 10
+  r.hit(e, 20)
+  r.hit(e, 15)
+  assert.equal(r.numbers.length, 1)
+  assert.equal(r.numbers[0].dmg, 70)
+  assert.equal(r.numbers[0].hits, 2)
+  assert.equal(e.chip.hp, e.max)
+  const wave = r.fx.find(f => f.o.geometry?.type === 'SphereGeometry')
+  assert.ok(wave)
+  advance(r, 0.8)
+  assert.equal(wave.o.parent, null)
+  assert.equal(r.numbers.length, 0)
+})
+
+test('automatic target selection skips covered, distant and defeated foes', () => {
+  const r = game(1)
+  const near = dummy(r, 0, 4)
+  const far = r.spawn(0, 0, START - 80)
+  const hidden = r.spawn(0, 0, START - 6)
+  hidden.p.y = r.p.y - 30
+  const dead = r.spawn(0, 0, START - 3)
+  dead.hp = 0
+  assert.equal(clearPath(r.p, hidden.p, 0, 1.53), false)
+  assert.ok(far.p.distanceTo(r.p) > 72)
+  assert.deepEqual(r.visibleTargets(r.p, 72, 1.53), [near])
 })

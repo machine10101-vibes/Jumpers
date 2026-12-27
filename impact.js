@@ -1,5 +1,5 @@
 import { V } from './models.js'
-import { sparks, contactFlash, fracture } from './effects.js'
+import { sparks, contactFlash, fracture, shockwave } from './effects.js'
 import { ease, pulse } from './motion.js'
 
 const up = V(0, 1, 0)
@@ -65,7 +65,10 @@ export function impact(r, e, dmg, crit, source) {
   tintEnemy(e, 0)
   contactFlash(r, e, (crit ? 1.49 : 1) * scale * (e.boss ? 1.7 : 1))
   if (crit || dmg >= 90) {
-    fracture(r, e.p, Math.min(3.6, 0.85 + scale * 1.7), crit ? '!#ffdf61' : '!#ff8068')
+    const color = crit ? '#ffdf61' : '#ff8068'
+    const radius = 0.85 + scale * 1.7
+    shockwave(r, e.p, color, radius * (e.boss ? 1.38 : 0.78))
+    if (e.type !== 1) fracture(r, e.p, radius, '!' + color)
     const contact = e.m.localToWorld(V(-h.x, 0, -h.z).multiplyScalar(e.boss ? 1.73 : 0.64))
     sparks(r, contact, crit ? '!#ffcf46' : '!#ff8068', crit ? 1.18 : 0.83)
   }

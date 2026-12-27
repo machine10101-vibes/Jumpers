@@ -24,7 +24,7 @@ const renderer = createRenderer()
 const finishFrame = lens(renderer)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
-const cam = new T.PerspectiveCamera(36, 1, 0.05, 360)
+const cam = new T.PerspectiveCamera(36, 1, 0.05, 680)
 // Touchscreen laptops can have a fine pointer and a physical keyboard.
 let touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
 document.body.classList.toggle('touch', touch)
@@ -36,7 +36,7 @@ function inputMode(useTouch) {
   if (run) {
     run.touch = touch
     run.labelControls()
-  }
+  } else if (!tab) details()
 }
 window.addEventListener(
   'pointerdown',
@@ -57,12 +57,26 @@ let scene,
   drag,
   stick,
   modal = false
-const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, false] }
+const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, false], shake: true }
 const presets = ['High', 'Ultra', 'Adaptive']
 let preset = 0
 try {
   preset = Math.max(0, presets.indexOf(localStorage.getItem('jumpers.graphics')))
+  const saved = JSON.parse(localStorage.getItem('jumpers.preferences'))
+  if (saved) {
+    if (Number.isInteger(saved.id) && kits[saved.id]) config.id = saved.id
+    if (Number.isInteger(saved.equip) && gear[saved.equip]) config.equip = saved.equip
+    config.alt = saved.alt === true
+    config.shake = saved.shake !== false
+    sound = saved.sound !== false
+  }
 } catch {}
+function remember() {
+  const { id, equip, alt, shake } = config
+  try {
+    localStorage.setItem('jumpers.preferences', JSON.stringify({ id, equip, alt, shake, sound }))
+  } catch {}
+}
 const qualityName = () => 'Graphics · ' + presets[preset]
 $('graphics').textContent = qualityName()
 function cycleQuality() {
@@ -211,17 +225,18 @@ function details() {
     return
   }
   if (!tab)
-    for (let [i, [name, text, svg]] of k.skills.entries()) {
+    for (let [i, [name, text, svg, cooldown]] of k.skills.entries()) {
       d.insertAdjacentHTML(
         'beforeend',
         '<div class="row"><div class="icon">' +
           icon(svg) +
           '</div><div><strong>' +
           name +
+          (i ? ' <small>· ' + cooldown + 's</small>' : '') +
           '</strong><p>' +
           text +
           '</p></div><kbd>' +
-          keys[i] +
+          (touch ? ['Fire', 'Alt', 'Move', 'Skill'][i] : keys[i]) +
           '</kbd></div>',
       )
     }
@@ -305,6 +320,7 @@ function clear() {
   if (!run) return
   run.keys.clear()
   run.buffer.clear()
+  run.jumpUntil = -1
   run.joy = [0, 0]
   $('stick').firstChild.style.transform = ''
 }
@@ -331,6 +347,7 @@ function close() {
 function controls() {
   popup(
     'Controls',
+    '<p>Evade a hit with your movement skill to recover 30% of its cooldown. Chain kills within 5.5 seconds for a bounty every fifth kill. Taking a hit breaks the chain.</p>' +
     '<p><strong>WASD</strong> Move &nbsp; · &nbsp; <strong>Space</strong> Jump &nbsp; · &nbsp; <strong>F</strong> Sprint<br>Move the mouse to aim. Click the field to capture it or drag to look. Escape releases it.<br><strong>M1 / M2</strong> Fire / secondary &nbsp; · &nbsp; <strong>Shift</strong> Utility<br><strong>R</strong> Special &nbsp; · &nbsp; <strong>Q</strong> Equipment &nbsp; · &nbsp; <strong>E</strong> Interact<br><strong>Tab</strong> Inventory &nbsp; · &nbsp; <strong>P</strong> Pause</p><p>Use M or Pause → Terrain map to study the elevation. Stand on cyan arrows and jump or interact to launch. Gold beams mark free summit caches. Opening one summons two elites.</p><p>On touchscreens, push the stick fully to sprint. Drag the field to aim and hold the skill buttons to attack.</p><p>Aim as the cyan ring fills. Hold Fire for combos. Bright red ground marks lock in place before impact. Sidestep beam lanes and jump over circles.</p><p>High uses native resolution, Ultra supersamples where possible, and Adaptive scales to frame time.</p><p>Scout the hills for red-orange particles above the hidden gate. Defeat its guardian and stay inside the dome to charge it. Use the gate again to travel. On stage five, set the route at an outer prong before activation.</p>',
     [['Back', run ? pause : null, true]],
   )
@@ -338,11 +355,12 @@ function controls() {
 $('help').onclick = controls
 function toggle() {
   sound = !sound
+  remember()
   $('sound').innerHTML = icon(sound ? 'sound' : 'mute')
   tone()
 }
 $('sound').onclick = toggle
-$('sound').innerHTML = icon('sound')
+$('sound').innerHTML = icon(sound ? 'sound' : 'mute')
 function mapScreen() {
   chart(run, popup, lock, pause)
 }
@@ -352,6 +370,14 @@ function pause() {
     ['Resume', lock, true],
     ['Terrain map · M', mapScreen],
     ['Controls', controls],
+    [
+      'Camera shake · ' + (config.shake ? 'On' : 'Off'),
+      () => {
+        config.shake = run.shake = !config.shake
+        remember()
+        pause()
+      },
+    ],
     [
       qualityName(),
       () => {
@@ -403,6 +429,7 @@ function lock() {
   }
 }
 function start() {
+  remember()
   tone(152, 0.57, 0.1, 'triangle', 600)
   dispose(scene)
   if (run) dispose(run.scene)
