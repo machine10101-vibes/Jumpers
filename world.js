@@ -124,7 +124,30 @@ export function hangar(p) {
       a,
     )
   }
-  for (let j = 0; j < 145; j++)
+  for (let k = 0; k < 24; k++) {
+    const a = (tau * k) / 24
+    box(
+      g,
+      k % 6 ? '#744054' : '!#ffb163',
+      1.476 * Math.sin(a),
+      0.009,
+      1.476 * Math.cos(a),
+      0.28,
+      0.012,
+      0.029,
+      0,
+      a,
+    )
+    cyl(g, metal, 1.09 * Math.sin(a), 0.004, 1.09 * Math.cos(a), 0.039, 0.014, 1, 6)
+  }
+  for (const sign of sides)
+    for (let j = 0; j < 7; j++) {
+      const x = sign * (0.43 + 0.29 * j),
+        y = 5.28 - 0.284 * j
+      box(g, '#e38568', x, y, -3.471, 0.123, 0.38, 0.054, 0, 0, -sign * 0.77)
+      box(g, '!#fc6651', sign * 1.77, -0.137, j * 0.88 - 2.9, 0.064, 0.021, 0.672)
+    }
+  for (let j = 0; j < 210; j++)
     rock(g, '!#ff7842', (rand() - 0.5) * 14, rand() * 6, rand() * -4, 0.006, 0.01, 0.007)
   bake(g)
   shadow(p, 2.38)
@@ -379,7 +402,7 @@ export function landscape(scene, i) {
   dust.setAttribute(
     'position',
     new T.Float32BufferAttribute(
-      Array.from({ length: 17100 }, (_, k) =>
+      Array.from({ length: 23940 }, (_, k) =>
         k % 3 === 1 ? rand() * 62 : (rand() - 0.5) * (LIMIT + 4) * 2,
       ),
       3,
@@ -390,8 +413,8 @@ export function landscape(scene, i) {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    size: i === 2 ? 0.19 : 0.13,
-    color: i === 1 ? '#ffff92' : i === 3 ? '#ff8121' : '#c8ffff',
+    size: i === 2 ? 0.221 : 0.148,
+    color: i === 1 ? '#ffff92' : i === 3 ? '#ff8121' : i === 4 ? '#ffb5e2' : '#c8ffff',
   })
   dm.userData.temp = true
   dm.onBeforeCompile = (shader) => {
@@ -399,17 +422,25 @@ export function landscape(scene, i) {
     shader.uniforms.fall = { value: [0.29, -0.39, -1.7, 1.5, 0.52, 0.08][i] }
     shader.vertexShader =
       'uniform float tick,fall;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
+      shader.vertexShader
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
       transformed.y=mod(position.y+tick*fall*(.93+.26*cos(position.x)),62.)-17.;
       transformed.x+=sin(position.y+tick*.81)*.53;
+      transformed.z+=cos(position.x*.58+tick*.49)*.58;
     `,
-      )
+        )
+        .replace(
+          'gl_PointSize = size;',
+          `
+       gl_PointSize=size*(.8+.35*sin(position.z*6.+tick*1.6));
+    `,
+        )
   }
   return put(scene, new T.Points(dust, dm))
 }
-export function station(type) {
+export function station(type, role = '') {
   let g = group(),
     c = {
       Chest: '#efa538',
@@ -424,6 +455,35 @@ export function station(type) {
     }[type]
   cyl(g, metal, 0, 0.12, 0, 0.83, 0.26, 0.94, 8)
   if (type === 'Gate') {
+    for (let i = 0; i < 32; i++) {
+      const a = (i * tau) / 32
+      box(
+        g,
+        i % 4 ? metal : c,
+        1.812 * Math.sin(a),
+        2 + 1.812 * Math.cos(a),
+        0,
+        0.213,
+        i % 4 ? 0.161 : 0.279,
+        0.213,
+        0,
+        0,
+        -a,
+      )
+      box(
+        g,
+        i % 4 ? orange : '!#ffcb5b',
+        1.801 * Math.sin(a),
+        2 + 1.801 * Math.cos(a),
+        0.116,
+        0.046,
+        0.125,
+        0.04,
+        0,
+        0,
+        -a,
+      )
+    }
     cyl(g, dark, 0, 0.08, 0, 3.1, 0.51, 0.93, 16)
     hoop(g, orange, 0, 0.38, 0, 2.54, 0.02, PI / 2)
     for (let s of sides) {
@@ -435,6 +495,13 @@ export function station(type) {
     rock(g, orange, 0, 2, 0, 0.36, 0.91, 0.36)
     glow(g, '#ff3120', 0, 2, 0, 6)
   } else if (type === 'Chest') {
+    for (const s of sides)
+      for (const k of sides) {
+        box(g, '#ffc261', 0.47 * s, 0.71, 0.561 * k, 0.199, 0.186, 0.052)
+        box(g, dark, 0.47 * s, 0.706, 0.594 * k, 0.115, 0.071, 0.044)
+        for (let j = 0; j < 4; j++)
+          box(g, '#a2754e', 0.757 * s, 0.452, j * 0.14 - 0.21, 0.026, 0.169, 0.061, 0.32)
+      }
     plate(g, dark, 0, 0.63, 0, 1.38, 0.86, 0.96)
     plate(g, c, 0, 0.896, 0, 1.49, 0.423, 1.04)
     plate(g, '#774125', 0, 0.69, 0, 1.43, 0.127, 1.04)
@@ -451,14 +518,67 @@ export function station(type) {
       }
     }
   } else if (type === 'Shrine' || type === 'Prong') {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8
+      rock(
+        g,
+        c,
+        0.64 * Math.sin(a),
+        1.8 + 0.64 * Math.cos(a),
+        0,
+        0.061,
+        type === 'Shrine' ? 0.176 : 0.092,
+        0.075,
+        0,
+        0,
+        -a,
+      )
+    }
+    hoop(g, '!' + c, 0, 1.8, 0, 0.499, 0.024, 0, 0.73)
+    cyl(g, metal, 0, 0.524, 0, 0.415, 0.104, 1, 10)
+    cyl(g, '!' + c, 0, 0.602, 0, 0.407, 0.033, 1, 10)
     cyl(g, c, 0, 0.79, 0, 0.434, 1.15, 0.36, 5)
     rock(g, '!' + c, 0, 1.8, 0, 0.37, 0.72, 0.37)
     hoop(g, metal, 0, 1.8, 0, 0.642, 0.08)
   } else if (type === 'Drone') {
+    const medic = role === 'Medic'
+    if (role) c = medic ? '#50eba3' : '#ffab45'
+    for (const s of sides) {
+      hoop(g, metal, s * 0.542, 0.951, 0, 0.291, 0.118, PI / 2)
+      cyl(g, '!' + c, s * 0.542, 0.965, 0, 0.093, 0.069, 1, 12)
+      for (let j = 0; j < 3; j++)
+        box(g, c, s * 0.542, 0.96, 0, 0.046, 0.016, 0.525, 0, (j * PI) / 3)
+      if (medic) {
+        for (const a of [0, PI / 2])
+          box(g, '!#deffef', s * 0.543, 0.825, 0.282, 0.172, 0.049, 0.042, 0, 0, a)
+      } else if (role) {
+        cyl(g, metal, s * 0.34, 0.572, 0.274, 0.092, 0.402, 1, 10, PI / 2)
+        hoop(g, orange, s * 0.34, 0.572, 0.479, 0.066, 0.25)
+      }
+    }
+    hoop(g, metal, 0, 0.778, 0.312, 0.181, 0.162)
     orb(g, c, 0, 0.74, 0, 0.44, 0.31, 0.34)
     for (let s of sides) cyl(g, dark, s * 0.542, 0.86, 0, 0.273, 0.18)
     orb(g, ice, 0, 0.78, 0.247, 0.169, 0.15, 0.14)
   } else {
+    for (let s of sides) {
+      const z = 0.489 * s
+      for (let i = -3; i <= 3; i++) {
+        const h =
+          type === 'Market'
+            ? 0.142 + 0.074 * Math.sin(i * 2)
+            : type === 'Printer'
+              ? 0.083
+              : type === 'Scrapper'
+                ? 0.24
+                : 0.211 - 0.018 * i * i
+        box(g, '!' + c, 0.091 * i, 0.819, z, 0.052, h, 0.032, 0, 0, type === 'Scrapper' ? 0.317 : 0)
+      }
+      plate(g, dark, 0, 0.529, z, 0.865, 0.104, 0.152)
+      box(g, c, 0, 0.547, z * 1.16, 0.657, 0.034, 0.023)
+      for (let j = 0; j < 3; j++)
+        box(g, j ? dark : ice, 0.301 - j * 0.078, 1.357, z * 1.054, 0.056, 0.056, 0.022)
+    }
     plate(g, metal, 0, 0.97, 0, 1.22, 1.64, 0.88)
     plate(g, c, 0, 1.59, 0, 1.38, 0.54, 1)
     for (let s of sides) {
@@ -498,12 +618,14 @@ export function shell(p, r) {
  float streak=pow(max(0.,sin(a*7.+tick+sin(y*3.))),5.);
  float band=1.-smoothstep(.01,.056,abs(y-1.09));
  float shear=1.-smoothstep(.02,.14,abs(y-4.-.35*sin(a*4.-tick)));
- float k=.033+.86*smoothstep(.52,1.,rim)+.64*band+shear*(.25+.7*streak)+streak*.4*smoothstep(8.,12.,y);
+ float meshLine=1.-smoothstep(.012,.048+fwidth(a),abs(sin(a*18.+tick*.21)));
+ float sweep=exp(-3.*abs(y-mod(tick*2.,13.)));
+ float k=(.083+.45*sweep)*meshLine+.094*sweep+.033+.86*smoothstep(.52,1.,rim)+.64*band+shear*(.25+.7*streak)+streak*.4*smoothstep(8.,12.,y);
  gl_FragColor=vec4(1.,.082+.37*streak,.19,k);
  }`,
   })
   m.userData.temp = true
-  const sphere = mesh(p, new T.SphereGeometry(r, 72, 44), m)
+  const sphere = mesh(p, new T.SphereGeometry(r, 128, 80), m)
   sphere.geometry.userData.baked = true
   const axis = group(p)
   cyl(axis, orange, 0, 7, 0, 0.017, 17)

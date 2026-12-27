@@ -2,12 +2,13 @@ import { clearPath } from './terrain.js'
 import { tau } from './models.js'
 import { regions } from './world.js'
 import { lords } from './foes.js'
-import { items, tierNames, gear } from './rules.js'
+import { items, tierNames, gear, enraged, rageThreshold } from './rules.js'
 import { icon } from './icons.js'
 export const clock = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)].map((x) => String(x).padStart(2, '0')).join(':')
-const meter = (fraction, text = '') =>
-  '<i><u style="width:' +
+const meter = (fraction, text = '', style = '', trail = 0) =>
+  '<i class="' + style + '" style="background-image:linear-gradient(to right,#ffb866 ' +
+  Math.round(trail * 100) + '%, transparent 0)"><u style="width:' +
   Math.min(100, Math.max(0, fraction * 100)) +
   '%"></u><span>' +
   text +
@@ -90,14 +91,37 @@ export function draw(r) {
             task +
             '</div>',
         )
-        .join(''),
+        .join('') +
+      (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : ''),
   )
+  $('reward').hidden = !r.rewards.length || r.done
+  if (r.rewards.length) html('reward', (r.touch ? '' : '[ V ] ') + 'Upgrade ×' + r.rewards.length)
+  const threat = r.incoming()
+  const state = (style, title, hint) =>
+    '<b class="' + style + '">' + title + '</b><span>' + hint + '</span>'
+  let status = ''
+  if (threat) {
+    const lane = threat.kind === 'rail'
+    status = state('danger', lane ? 'Sidestep' : 'Jump or dodge',
+      ({ rail: 'Rail', slam: 'Slam', bite: 'Bite', mortar: 'Mortar' })[threat.kind] +
+      ' · ' + (Math.ceil(threat.seconds * 10) / 10).toFixed(1) + 's')
+  } else if (r.flash > 0) status = state('danger', '−' + r.lastLoss + ' HP', 'Hit taken')
+  else if (t - r.lastPerfect < 1.2) status = state('ready', 'Perfect evade', '30% utility cooldown refunded')
+  else if (r.streak) status = state('momentum', r.streak + '× momentum',
+    (5 - r.streak % 5) + ' to bounty · ' + Math.ceil(r.streakTimer) + 's')
+  else if (r.cast && !r.cast.released && r.cast.i !== 0)
+    status = state('aiming', 'Aiming', (r.cast.i === 4 ? gear[r.activeGear] : r.k.skills[r.cast.i])[0])
+  html('combat-state', status)
   $('boss').hidden = !boss || boss.hp <= 0
-  if (boss)
+  if (boss && boss.hp > 0) {
+    $('boss').style.setProperty?.('--rage', rageThreshold * 100 + '%')
+    const trail = boss.damageTrail
+    const lost = trail ? (trail.hp - boss.hp) * Math.max(0, 1 - (t - trail.t) / 0.44) : 0
     html(
       'boss',
-      meter(boss.hp / boss.max, Math.max(0, Math.ceil(boss.hp)) + ' / ' + boss.max) +
+      meter(boss.hp / boss.max, Math.ceil(boss.hp) + ' / ' + boss.max, '', (boss.hp + lost) / boss.max) +
         lords[stage] +
+        (enraged(boss) ? ' <b class="phase">Enraged</b>' : '') +
         '<small>' +
         (boss.cue
           ? { rail: 'RAIL BEAM', fan: 'VOLLEY', slam: 'GROUND BREAK' }[boss.cue.kind] +
@@ -105,25 +129,22 @@ export function draw(r) {
           : regions[stage][0]) +
         '</small>',
     )
+  }
   html(
     'vitals',
     r.k.name +
       ' &nbsp; Lv. ' +
       r.level +
       '<b>' +
-      (r.stealth > 0
-        ? 'Cloaked'
-        : r.boost > 0
-          ? 'Overclock'
-          : r.slow > 0
-            ? 'Chilled'
-            : r.burn > 0
-              ? 'Burning'
-              : r.swap
-                ? 'Siege'
-                : gear[r.activeGear][0]) +
+      (r.burn > 0 || r.slow > 0
+        ? [r.burn > 0 && 'Burn ' + Math.ceil(r.burn) + 's', r.slow > 0 && 'Frost ' + Math.ceil(r.slow) + 's']
+            .filter(Boolean).join(' · ')
+        : r.stealth > 0 ? 'Cloaked'
+        : r.boost > 0 ? 'Overclock'
+        : r.swap ? 'Siege' : gear[r.activeGear][0]) +
       '</b>' +
-      meter(r.hp / r.max, Math.ceil(r.hp) + ' / ' + r.max) +
+      meter(r.hp / r.max, Math.ceil(r.hp) + ' / ' + r.max, r.hp < r.max * 0.3 ? 'critical' : '',
+        (r.hp + r.lastLoss * Math.max(0, r.flash / 0.31)) / r.max) +
       meter(r.xp / r.need),
   )
   html(
@@ -139,7 +160,7 @@ export function draw(r) {
       ? (r.touch ? 'USE' : '[ E ]') + ' &nbsp; ' + r.action(obj)
       : '',
   )
-  html('feed', r.log.map((l) => l.text).join('<br>'))
+  html('feed', r.log.slice(r.touch ? -2 : -4).map((l) => l.text).join('<br>'))
   let age = t - r.started
   html(
     'intro',
@@ -154,8 +175,16 @@ export function draw(r) {
   )
   $('intro').style.opacity = Math.min(1, 2.65 - age)
   r.labels.forEach((el, i) => {
-    let str = r.cd[i] > 0.22 ? String(Math.ceil(r.cd[i])) : ''
+    const cd = r.cd[i]
+    const str = !i || cd <= 0 ? '' : cd >= 1 ? String(Math.ceil(cd)) : (Math.ceil(cd * 10) / 10).toFixed(1)
     if (str !== el.textContent) el.textContent = str
+    const button = el.parentElement
+    button?.classList?.toggle('cooling', cd > 0)
+    button?.classList?.toggle('ready', cd <= 0)
+    if (i && cd > 0) {
+      const duration = (i === 4 ? gear[r.activeGear] : r.k.skills[i])[3]
+      el.style?.setProperty('--remaining', Math.ceil(100 * cd / duration) + '%')
+    }
   })
   c.clearRect(0, 0, w, h)
   function project(point, y = 0) {
@@ -168,8 +197,9 @@ export function draw(r) {
   function text(x, y, str, col, size = 15) {
     c.textAlign = 'center'
     c.font = '700 ' + size * s + 'px "Barlow Condensed",sans-serif'
-    c.lineWidth = 3 * s
-    c.strokeStyle = '#10152bcd'
+    c.lineJoin='round'
+    c.lineWidth = 3.6 * s
+    c.strokeStyle = '#071026ef'
     c.strokeText(str, x, y)
     c.fillStyle = col
     c.fillText(str, x, y)
@@ -192,7 +222,7 @@ export function draw(r) {
     text(
       ...q,
       d < 9 ? o.type + (price ? ' $' + price : '') : price ? '$' + price : '◇',
-      price ? '#ffe58b' : '#a2ffff',
+      r.shortfall(o) ? '#ffb49b' : price ? '#ffe58b' : '#a2ffff',
       d < 14 ? 15 : 13,
     )
   }
@@ -203,6 +233,12 @@ export function draw(r) {
       width = s * (e === r.target ? 59 : 39)
     c.fillStyle = '#111021c9'
     c.fillRect(x - width / 2 - 2, y - 2, width + 4, 6 * s)
+    if (e.damageTrail) {
+      const fade = Math.max(0, 1 - (t - e.damageTrail.t) / 0.41)
+      const delayed = e.hp + (e.damageTrail.hp - e.hp) * fade
+      c.fillStyle = '#fff3c1'
+      c.fillRect(x - width / 2, y, (width * delayed) / e.max, 3 * s)
+    }
     c.fillStyle = e.elite === 2 ? '#7fffff' : e.elite ? '#ff7d39' : '#ff5360'
     c.fillRect(x - width / 2, y, (width * e.hp) / e.max, 3 * s)
     if (e.cue) {
@@ -210,14 +246,18 @@ export function draw(r) {
       c.fillStyle = a.locked ? '#ff446e' : '#ffe589'
       c.fillRect(x - width / 2, y + 5 * s, (width * a.elapsed) / (a.wind + a.lock), 2.4 * s)
     }
-    if (e.elite) text(x, y - 5, e.elite === 1 ? 'Cinder' : 'Frost', '#ffe9bc', 13)
+    if (e.elite) text(x, y - 5, (e.trial ? '◆ Summit ' : '') +
+      (e.elite === 1 ? 'Cinder' : 'Frost'), e.trial ? '#ffd15c' : '#ffe9bc', 13)
   }
   for (let n of r.numbers) {
     let q = project(n.p)
     if (q) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
-      text(...q, n.dmg, n.crit ? '#ffdd55' : 'white', (n.crit ? 25 : 18) * (1 + 0.43 * pop ** 2))
+      const drift = n.lane * (22 + 34 * Math.sqrt(1 - n.life / 0.72))
+      const label = (n.crit ? 'CRIT ' : '') + n.dmg + (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
+      text(q[0] + drift * s, q[1] - ((n.crit ? 39 : 17)+7*Math.sin(pop*Math.PI)) * s, label,
+        n.crit ? '#ffdd55' : 'white', (n.crit ? 22 : 18) * (1 + 0.32 * pop ** 2))
       c.globalAlpha = 1
     }
   }
@@ -227,7 +267,7 @@ export function draw(r) {
     c.save()
     c.translate(w * 0.5 + Math.sin(a) * w * 0.385, h * 0.5 - Math.cos(a) * h * 0.302)
     c.rotate(a)
-    c.fillStyle = e.boss ? '#ff5840' : '#ffca70'
+    c.fillStyle = e.boss ? '#ff5840' : e.trial ? '#ffe13f' : '#ffca70'
     c.beginPath()
     c.moveTo(0, -7 * s)
     c.lineTo(5 * s, 5 * s)
@@ -241,15 +281,46 @@ export function draw(r) {
   c.lineWidth = 2 * s
   c.strokeStyle = r.target ? '#ffb643' : 'white'
   c.shadowColor = '#081024'
-  c.shadowBlur = 3
+  c.shadowBlur = 3*s
   c.beginPath()
-  c.arc(x, y, 7 * s, 0, tau)
+  c.lineCap='round'
+  c.arc(x, y, 6.4 * s, 0, tau)
+  c.fillStyle=r.target?'#ffe690':'#defcff'
+  c.fillRect(x-s,y-s,2*s,2*s)
   for (let j = 0; j < 4; j++) {
     let a = (tau * j) / 4
     c.moveTo(x + Math.cos(a) * 11 * s, y + Math.sin(a) * 11 * s)
     c.lineTo(x + Math.cos(a) * 16 * s, y + Math.sin(a) * 16 * s)
   }
   c.stroke()
+  if (r.confirm && t - r.confirm.t < 0.19 && !r.done) {
+    const f = (t - r.confirm.t) / 0.19
+    const { rank } = r.confirm
+    c.save()
+    c.globalAlpha = 1 - f * f
+    c.strokeStyle = rank === 3 ? '#ff6652' : rank === 2 ? '#ffdd55' : '#ffffff'
+    c.lineWidth = (rank === 1 ? 1.9 : 3) * s
+    if(rank>1){
+      c.beginPath()
+      for(let k=0;k<4;k++){
+        const a=k*tau/4
+        const radius=(14+13*Math.sqrt(f))*s
+        c.moveTo(x+Math.cos(a-.17)*radius,y+Math.sin(a-.17)*radius)
+        c.arc(x,y,radius,a-.17,a+.17)
+      }
+      c.stroke()
+    }
+    const inner = (9 + 6 * f) * s
+    const outer = inner + (rank === 1 ? 4 : 8) * s
+    c.beginPath()
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        c.moveTo(x + a * inner, y + b * inner)
+        c.lineTo(x + a * outer, y + b * outer)
+      }
+    c.stroke()
+    c.restore()
+  }
   if (r.cast && !r.cast.released) {
     const f = r.cast.elapsed / r.cast.wind
     c.strokeStyle = '#57ffff'
@@ -257,6 +328,15 @@ export function draw(r) {
     c.beginPath()
     c.arc(x, y, 21 * s, -tau * 0.25, tau * (0.03 + 0.97 * f - 0.25))
     c.stroke()
+  }
+  if (r.impactPulse > 0) {
+    c.strokeStyle = r.lastCrit ? '#ffe47a' : '#7ff8ff'
+    c.lineWidth = 2.5 * s
+    c.globalAlpha = Math.min(1, r.impactPulse * 3)
+    c.beginPath()
+    c.arc(x, y, (19 + (0.42 - r.impactPulse) * 30) * s, 0, tau)
+    c.stroke()
+    c.globalAlpha = 1
   }
   if (r.target?.hp > 0) {
     const q = project(r.target.p)
@@ -282,11 +362,15 @@ export function draw(r) {
   }
   c.shadowBlur = 0
   if (r.flash > 0) {
-    let g = c.createRadialGradient(x, y, h * 0.24, x, y, w * 0.56)
+    // Draw in normalized screen space so the flash follows all four edges.
+    c.save()
+    c.scale(w, h)
+    let g = c.createRadialGradient(0.5, 0.5, 0.27, 0.5, 0.5, 0.7)
     g.addColorStop(0, '#ff000000')
     g.addColorStop(1, 'rgba(255,28,18,' + r.flash * 2 + ')')
     c.fillStyle = g
-    c.fillRect(0, 0, w, h)
+    c.fillRect(0, 0, 1, 1)
+    c.restore()
     if (r.hitBearing != null) {
       const bearing = r.hitBearing - r.yaw - Math.PI / 2
       c.save()

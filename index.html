@@ -54,7 +54,11 @@
       <div id="bag"></div>
       <div id="squad"></div>
       <div id="clock"></div>
-      <div id="objective"></div>
+      <div id="mission">
+        <div id="objective"></div>
+        <div id="combat-state"></div>
+        <button id="reward" hidden></button>
+      </div>
       <div id="boss"></div>
       <div id="vitals"></div>
       <div id="bar"></div>
@@ -64,7 +68,13 @@
       <button id="pause" aria-label="Pause game">
         <svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z" /></svg>
       </button>
+      <div id="zoomInfo" hidden></div>
       <div id="touch">
+        <button id="zoom" aria-label="Cycle camera distance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="10" cy="10" r="7"/><path d="M7 10h6m2 5 6 6"/>
+          </svg>
+        </button>
         <div id="stick"><i></i></div>
         <button data-key="Space">↑</button><button data-key="KeyE">USE</button>
       </div>

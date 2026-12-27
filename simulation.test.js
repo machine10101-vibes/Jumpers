@@ -84,6 +84,53 @@ function dummy(r, type = 0, distance = 3) {
   r.step(0.02)
   return e
 }
+test('zoom moves the camera along the sightline without extending unguided range or assist', async () => {
+  const { aimPoint } = await import('./combat.js')
+  const r = game()
+  r.enemies = []
+  r.spawnIn = 999
+  r.pitch = 0
+  r.step(0.02)
+  const before = aimPoint(r)
+  const origin = r.cam.position.clone()
+  const direction = r.dir.clone()
+  r.controls.zoom = 30
+  advance(r, 1.2)
+  assert.ok(r.cam.position.distanceTo(origin) > 2.2)
+  assert.ok(before.distanceTo(aimPoint(r)) < 1e-5)
+  assert.ok(direction.distanceTo(r.dir) < 1e-5)
+  const e = r.spawn(1, r.p.x, r.p.z - 10)
+  e.p.copy(origin).addScaledVector(direction, 17)
+  r.aim()
+  assert.equal(r.target, e)
+  e.p.x += 1.75
+  r.aim()
+  assert.equal(r.target, undefined)
+  r.stage = 1
+  r.enter()
+  assert.ok(Math.abs(r.cameraGap - 7.53 * 1.3) < 1e-6)
+})
+
+test('a short jump tap between frames is consumed once and sprint can toggle independently', () => {
+  const r = game()
+  r.press('Space')
+  r.keys.delete('Space')
+  r.step(0.02)
+  assert.ok(r.air > 0)
+  advance(r, 1.08)
+  assert.equal(r.air, 0)
+  r.controls.toggleSprint = true
+  r.press('KeyF')
+  r.keys.delete('KeyF')
+  r.press('KeyW')
+  const start = r.p.clone()
+  r.step(0.04)
+  assert.ok(start.distanceTo(r.p) > r.k.speed * 0.04 * 1.4)
+  r.press('KeyF')
+  r.keys.delete('KeyF')
+  assert.equal(r.sprinting, false)
+})
+
 test('all nine pilots can deploy and attacks only damage after a windup', () => {
   assert.equal(kits.length, 9)
   for (let id = 0; id < kits.length; id++) {
@@ -123,7 +170,9 @@ test('a tap between frames fires once and a salvo releases in eight beats', () =
   assert.equal(r.cast.index, 1)
   assert.ok(e.hp < before)
   advance(r, 1)
-  assert.equal(r.numbers.filter((n) => n.dmg === 39 || n.dmg === 78).length > 1, true)
+  const salvo = r.numbers.filter((n) => n.enemy === e)
+  assert.ok(salvo.reduce((sum, n) => sum + n.hits, 0) > 1)
+  for (const n of salvo) assert.equal(n.dmg, (n.crit ? 78 : 39) * n.hits)
 })
 test('boss rail locks before firing and stepping outside its bounds evades damage', () => {
   for (const move of [false, true]) {
@@ -136,6 +185,7 @@ test('boss rail locks before firing and stepping outside its bounds evades damag
     const aim = e.cue.target.clone()
     if (move) r.p.x += 3.35
     advance(r, 0.7)
+    assert.equal(r.incoming()?.kind, move ? undefined : 'rail')
     assert.deepEqual(e.cue.target, aim)
     assert.equal(r.hp, r.max)
     advance(r, 0.4)
@@ -187,11 +237,13 @@ test('shops, shrine, drone, scrap and crafting affect the same run inventory', (
   }
   r.gold = 0
   use('Chest')
+  assert.match(r.action(r.near()), /Need \$\d+ more/)
   assert.equal(
     r.inv.reduce((a, b) => a + b),
     0,
   )
   r.gold = 1000
+  assert.doesNotMatch(r.action(r.near()), /Need/)
   r.lock = noop
   r.popup = (_title, _body, options) => options[0][1]()
   for (let type of ['Chest', 'Market', 'Drone', 'Shrine']) use(type)
@@ -289,6 +341,81 @@ test('blade trails track the animated spear and expire after a spin', () => {
   assert.equal(trail.parent, null)
   assert.equal(r.fx.length, 0)
 })
+test('fast swings follow the tip between sparse frames on a nonuniform rig', async () => {
+  const { bladeTrail } = await import('./effects.js')
+  const gun = new T.Group()
+  const rig = new T.Group()
+  rig.scale.x = 0.82
+  rig.add(gun)
+  const tip = new T.Vector3(-0.131, 0.16, 1.04)
+  const r = { t: 0, scene: new T.Scene(), fx: [], cast: { end: 1, elapsed: 0 } }
+  bladeTrail(r, r.cast, gun, tip, '!#ff54bb')
+  const trail = r.fx[0]
+  trail.update()
+  r.t += 0.065
+  gun.rotation.y = Math.PI / 2
+  trail.update()
+  const g = trail.o.geometry
+  assert.ok(g.drawRange.count >= 30)
+  const read = (i) => new T.Vector3().fromBufferAttribute(g.attributes.position, i)
+  assert.ok(read(1).distanceTo(gun.localToWorld(tip.clone())) < 1e-6)
+  for (let i = 1; i <= g.drawRange.count / 3 + 1; i += 2) assert.ok(read(i).length() > 0.8)
+  r.cast = null
+  r.t += 0.2
+  trail.update()
+  assert.equal(g.drawRange.count, 0)
+})
+
+test('chain impacts bound debris, respect the ground and release their instance buffers', async () => {
+  const { fragments } = await import('./fragments.js')
+  const { dispose } = await import('./models.js')
+  const r = { t: 2, scene: new T.Scene(), fx: [], ground: (x) => 2 + x * 0.2 }
+  for (let j = 0; j < 24; j++) fragments(r, new T.Vector3(0, 2, 0), '!#ffcc44', 1.16)
+  assert.equal(r.fx.length, 12)
+  const burst = r.fx[0]
+  const matrix = new T.Matrix4()
+  for (let j = 0; j < 22; j++) {
+    burst.update(j / 22)
+    for (let k = 0; k < burst.o.count; k++) {
+      burst.o.getMatrixAt(k, matrix)
+      const p = new T.Vector3().setFromMatrixPosition(matrix)
+      assert.ok(p.y >= r.ground(p.x))
+    }
+  }
+  let buffers = 0
+  for (const { o } of r.fx) {
+    o.addEventListener('dispose', () => buffers++)
+    o.material.addEventListener('dispose', () => buffers++)
+    dispose(o)
+  }
+  assert.equal(buffers, 24)
+})
+
+test('gravity windup contracts, releases on cue and clears during a stage change', () => {
+  const r = game(8)
+  const enemy = dummy(r, 2, 6)
+  const spiral = r.focus.children.find((o) => o.material?.uniforms?.progress)
+  r.skill(3)
+  advance(r, 0.12)
+  const radius = spiral.scale.x
+  advance(r, 0.22)
+  assert.ok(spiral.scale.x < radius && r.focus.visible)
+  assert.equal(enemy.hp, enemy.max)
+  advance(r, 0.12)
+  assert.equal(r.focus.visible, false)
+  assert.equal(enemy.hitCount, 1)
+  const field = r.fx.find((f) => f.o.geometry === spiral.geometry).o
+  const location = field.position.clone()
+  advance(r, 0.12)
+  assert.ok(field.position.equals(location))
+  let disposed = 0
+  for (const o of [spiral, field]) o.material.addEventListener('dispose', () => disposed++)
+  r.enter()
+  assert.equal(disposed, 2)
+  assert.equal(r.fx.length, 0)
+  assert.equal(r.focus.visible, false)
+})
+
 test('a hovering enemy between the player and lens clears the view without despawning', () => {
   const r = game()
   const e = dummy(r, 1, 10)
@@ -660,6 +787,121 @@ test('moving an undiscovered gate leaves both HUD and terrain map unchanged', as
   }
 })
 
+test('a mortar shell follows its locked patch and disappears on interruption', () => {
+  const r = game()
+  const e = dummy(r, 2, 12)
+  e.cd = r.immune = 0
+  advance(r, 0.55)
+  const cue = e.cue
+  assert.equal(cue.kind, 'mortar')
+  const patch = cue.zones[0].o
+  const shell = patch.children[0]
+  const launch = shell.position.clone()
+  r.p.x += 8
+  advance(r, 0.39)
+  assert.ok(shell.position.y > launch.y + 1)
+  advance(r, 0.48)
+  assert.ok(shell.position.distanceTo(cue.target) < 2.5)
+  assert.equal(r.hp, r.max)
+  e.stun = 1
+  r.step(0.02)
+  assert.equal(patch.parent, null)
+  assert.equal(e.cue, null)
+  assert.equal(e.attacks, 0)
+})
+
+test('guardian fan indicators match projectiles even at the phase change', () => {
+  const r = game()
+  const e = dummy(r, 3, 12)
+  e.attacks = 1
+  e.cd = 0
+  advance(r, 0.88)
+  const { rays } = e.cue
+  const visible = () => rays.filter(({ line }) => line.visible)
+  assert.equal(visible().length, 2)
+  e.hp = 0.4 * e.max
+  advance(r, 0.24)
+  assert.equal(visible().length, 4)
+  const paths = visible().map(({ line }) => new T.Vector3(0, 1, 0).applyQuaternion(line.quaternion))
+  advance(r, 0.06)
+  assert.equal(e.cue, null)
+  assert.ok(rays.every(({ line }) => !line.parent))
+  assert.equal(r.shots.length, 5)
+  for (const d of paths) assert.ok(r.shots.some(({ v }) => d.angleTo(v) < 0.025))
+})
+
+test('tracers retain the release point and expire, including after a kill', () => {
+  const r = game(0)
+  const e = dummy(r, 2, 9)
+  e.hp = 1
+  r.skill(0)
+  advance(r, 0.08)
+  assert.equal(r.confirm.rank, 3)
+  const trace = r.fx.find((f) => f.o.material?.uniforms?.bend).o
+  const target = trace.material.uniforms.end.value
+  const z = target.z
+  e.p.z += 10
+  assert.equal(target.z, z)
+  advance(r, 0.86)
+  assert.equal(trace.parent, null)
+  assert.equal(r.fx.length, 0)
+  assert.equal(r.numbers.length, 0)
+})
+
+test('Kestrel nocks an arrow during draw and releases it with the string', () => {
+  const r = game(1)
+  dummy(r, 1, 11)
+  const { arrow, strings } = r.model.guns[1].userData
+  r.skill(0)
+  advance(r, 0.14)
+  assert.equal(arrow.visible, true)
+  assert.ok(Math.abs(arrow.position.z - (-0.07 - strings[0].scale.z * 0.172)) < 0.001)
+  advance(r, 0.12)
+  assert.equal(arrow.visible, false)
+})
+
+test('a shield block emits sparks without triggering damage or flinch', () => {
+  const r = game(7)
+  dummy(r)
+  r.skill(2)
+  advance(r, 0.22)
+  r.harm(77)
+  assert.equal(r.guard.userData.lastBlock, r.t)
+  assert.equal(r.hp, r.max)
+  assert.equal(r.model.hurt, undefined)
+  assert.ok(r.fx.length > 0)
+  advance(r, 0.45)
+  assert.equal(r.fx.length, 0)
+})
+
+test('both Foundry cannons, Bulldoze and the Arc mine leave finite effects that expire', () => {
+  const r = game(3)
+  const e = dummy(r, 2, 3)
+  e.stun = 10
+  r.skill(0)
+  advance(r, 0.2)
+  assert.ok(e.hp < e.max)
+  const afterRotor = e.hp
+  assert.ok(r.skill(3))
+  assert.ok(r.skill(0))
+  advance(r, 0.5)
+  assert.ok(e.hp < afterRotor)
+  const afterShell = e.hp
+  assert.ok(r.skill(4))
+  advance(r, 0.3)
+  assert.ok(e.hp < afterShell)
+  const afterMine = e.hp
+  assert.ok(r.skill(2))
+  advance(r, 0.08)
+  assert.ok(e.hp < afterMine)
+  for (const { o } of r.fx) {
+    o.updateMatrixWorld()
+    o.traverse((node) => assert.ok(node.matrixWorld.elements.every(Number.isFinite)))
+  }
+  advance(r, 1.1)
+  assert.equal(r.fx.length, 0)
+})
+
 test('changing input labels keeps the current combat buttons and cooldown display', () => {
   const hints = Array.from({ length: 5 }, () => ({ textContent: '' }))
   const bar = {
@@ -691,4 +933,202 @@ test('changing input labels keeps the current combat buttons and cooldown displa
   assert.equal(r.cd[3], 8)
   assert.equal(r.labels[3], skill)
   assert.equal(skill.textContent, '8')
+})
+
+test('kill momentum rewards an uninterrupted chain and expires cleanly', () => {
+  const r = game()
+  r.spawnIn = 999
+  for (let i = 0; i < 5; i++) {
+    const e = r.spawn(0, r.p.x + 4 + i, r.p.z - 4)
+    e.hp = e.max = 1
+    r.hit(e, 1e6)
+  }
+  assert.equal(r.kills, 5)
+  assert.equal(r.streak, 5)
+  assert.equal(r.totalDamage, 5)
+  assert.equal(r.streakTimer, 5.5)
+  assert.ok(r.gold > 40)
+  advance(r, 5.7)
+  assert.equal(r.streak, 0)
+  assert.equal(r.bestStreak, 5)
+})
+
+test('active dodge reports a perfect evade without changing health', () => {
+  const r = game(7)
+  const hp = r.hp
+  r.harm(80)
+  assert.equal(r.perfectDodges, 0)
+  r.skill(2)
+  r.harm(80, 0, r.p.clone().add(new T.Vector3(4, 0, 0)))
+  assert.equal(r.hp, hp)
+  assert.equal(r.perfectDodges, 1)
+  assert.ok(r.impactPulse > 0)
+  assert.ok(Math.abs(r.cd[2] - 4.9) < 1e-6)
+  advance(r, 0.44)
+  const cd = r.cd[2]
+  r.harm(80)
+  assert.equal(r.cd[2], cd)
+  assert.equal(r.perfectDodges, 1)
+})
+
+test('a tap just before landing jumps once and older taps expire', () => {
+  const r = game()
+  dummy(r, 1, 15)
+  const tap = () => {
+    r.press('Space')
+    r.keys.delete('Space')
+  }
+  tap()
+  advance(r, 0.2)
+  assert.ok(r.air > 0)
+  tap()
+  advance(r, 0.8)
+  assert.equal(r.air, 0)
+  tap()
+  advance(r, 0.79)
+  tap()
+  advance(r, 0.18)
+  assert.ok(r.air > 0 && r.jump > 0)
+  advance(r, 1)
+  assert.equal(r.air, 0)
+})
+
+test('rapid critical hits share one total per enemy and expire with the shockwave', () => {
+  const r = game()
+  const e = dummy(r)
+  r.inv[2] = 10
+  r.hit(e, 20)
+  r.hit(e, 15)
+  assert.equal(r.numbers.length, 1)
+  assert.equal(r.numbers[0].dmg, 70)
+  assert.equal(r.numbers[0].hits, 2)
+  assert.equal(e.damageTrail.hp, e.max)
+  const wave = r.fx.find(f => f.o.geometry?.type === 'SphereGeometry')
+  assert.ok(wave)
+  advance(r, 0.8)
+  assert.equal(wave.o.parent, null)
+  assert.equal(r.numbers.length, 0)
+})
+
+test('automatic target selection skips covered, distant and defeated foes', () => {
+  const r = game(1)
+  const near = dummy(r, 0, 4)
+  const far = r.spawn(0, 0, START - 80)
+  const hidden = r.spawn(0, 0, START - 6)
+  hidden.p.y = r.p.y - 30
+  const dead = r.spawn(0, 0, START - 3)
+  dead.hp = 0
+  assert.equal(clearPath(r.p, hidden.p, 0, 1.53), false)
+  assert.ok(far.p.distanceTo(r.p) > 72)
+  assert.deepEqual(r.visibleTargets(r.p, 72, 1.53), [near])
+})
+
+test('summit pairs grant one deferred choice each, even across regions', () => {
+  const r = game()
+  const caches = r.objects.filter(o => o.type === 'Cache')
+  r.enemies = []
+  for (const cache of caches.slice(0, 2)) {
+    cache.reward = 4
+    r.p.copy(cache.p)
+    r.interact()
+  }
+  assert.equal(r.summitEnemies, 4)
+  const [a, b, c, d] = r.live
+  r.hit(a, 1e5)
+  r.hit(c, 1e5)
+  assert.equal(r.rewards.length, 0)
+  r.hit(b, 1e5)
+  r.hit(b, 1e5)
+  assert.equal(r.rewards.length, 1)
+  r.hit(d, 1e5)
+  assert.equal(r.summitEnemies, 0)
+  assert.equal(r.summits, 2)
+  r.stage++
+  r.enter()
+  assert.equal(r.rewards.length, 2)
+  const choices = r.rewards[0]
+  assert.equal(new Set(choices).size, 3)
+  let actions
+  r.popup = (_, __, buttons) => { actions = buttons }
+  r.chooseReward(noop)
+  actions[3][1]()
+  assert.equal(r.rewards.length, 2)
+  r.chooseReward(noop)
+  assert.equal(r.rewards[0], choices)
+  const before = r.inv[choices[1]]
+  actions[1][1]()
+  actions[1][1]()
+  assert.equal(r.inv[choices[1]], before + 1)
+  assert.equal(r.rewards.length, 1)
+  assert.equal(r.rewards[0], caches[1].offers)
+})
+
+test('burn and frost refresh without duplicate particles and Iron Guard blocks burn ticks', () => {
+  const r = game(7)
+  r.enemies = []
+  r.spawnIn = 99
+  r.immune = 0
+  r.harm(1, 1)
+  const embers = r.statusFX.burn
+  advance(r, 0.44)
+  r.harm(1, 1)
+  assert.equal(r.statusFX.burn, embers)
+  advance(r, 0.42)
+  r.harm(1, 2)
+  const ice = r.statusFX.slow
+  assert.ok(ice.o.parent && embers.o.parent)
+  r.skill(2)
+  const hp = r.hp
+  advance(r, 1.8)
+  assert.equal(r.hp, hp)
+  assert.equal(ice.o.parent, null)
+  advance(r, 0.4)
+  assert.equal(embers.o.parent, null)
+})
+
+test('guardian enters the faster phase only once and the HUD matches the attack pattern', () => {
+  const r = game()
+  const e = r.boss = dummy(r, 3, 9)
+  const ui = {}
+  r.$ = id => ui[id] ??= { style: {} }
+  e.hp = e.max * 0.47
+  const before = r.fanCount(e)
+  r.hit(e, 5)
+  r.hit(e, 5)
+  r.visuals(0.01)
+  assert.equal(r.fanCount(e), before + 1)
+  assert.equal(r.log.filter(entry => entry.text.includes('enraged')).length, 1)
+  assert.match(ui.boss.innerHTML, /Enraged/)
+})
+
+const { icon } = await import('./icons.js')
+const { gear, items } = await import('./rules.js')
+const { pilot, pose, dispose } = await import('./models.js')
+const { beast } = await import('./foes.js')
+const { station } = await import('./world.js')
+test('inventory art is unique and independent of ability glyphs', () => {
+  const symbols = [...gear, ...items].map((row) => icon(row[2]))
+  assert.equal(new Set(symbols).size, symbols.length)
+  assert.ok(!symbols.includes(icon('cube')))
+})
+test('both finishes, elite silhouettes and guardian trim have finite bounds', () => {
+  const check = (o) => {
+    o.updateMatrixWorld(true)
+    o.traverse((child) => {
+      if (!child.isMesh) return
+      child.geometry.computeBoundingSphere()
+      assert.ok(Number.isFinite(child.geometry.boundingSphere.radius))
+      assert.ok(child.matrixWorld.elements.every(Number.isFinite))
+    })
+    dispose(o)
+  }
+  for (let i = 0; i < kits.length; i++)
+    for (const polar of [true, false]) {
+      const m = pilot(i, polar)
+      pose(m, 1)
+      check(m.root)
+    }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) check(beast(i, 0, j))
+  for (let i = 0; i < 6; i++) check(beast(3, i, 0))
+  for (const role of ['Gunner', 'Medic']) check(station('Drone', role))
 })

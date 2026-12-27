@@ -118,23 +118,25 @@ export const kits = [
   },
 ]
 export const gear = [
-  ['Repair cell', 'Restore 55% of maximum health.', 'plus', 23],
-  ['Arc mine', 'Blast all enemies within 19 m.', 'burst', 18],
-  ['Overclock', 'Double fire rate for 8 seconds.', 'bolt', 25],
+  ['Repair cell', 'Restore 55% of maximum health.', 'cell', 23],
+  ['Arc mine', 'Blast all enemies within 19 m.', 'mine', 18],
+  ['Overclock', 'Double fire rate for 8 seconds.', 'clock', 25],
 ]
 export const items = [
-  ['Rocket pod', 'Chance to fire a tracking missile.', 'storm'],
-  ['Arc relay', 'Chance to jump lightning between foes.', 'bolt'],
-  ['Razor lens', '+10% critical chance.', 'cross'],
-  ['Fuel pack', '+17% attack speed.', 'dash'],
-  ['Iron heart', '+30 maximum health.', 'plus'],
-  ['Burn core', '+16% damage.', 'burst'],
-  ['Leech fang', 'Restore 4 HP on kill.', 'blade'],
-  ['Boot jets', '+12% move speed.', 'wing'],
-  ['Halo', 'Reduce incoming damage.', 'gear'],
-  ['Scrap', 'Spent first at printers and cauldrons.', 'cube'],
+  ['Rocket pod', 'Chance to fire a tracking missile.', 'pod'],
+  ['Arc relay', 'Chance to jump lightning between foes.', 'relay'],
+  ['Razor lens', '+10% critical chance.', 'lens'],
+  ['Fuel pack', '+17% attack speed.', 'fuel'],
+  ['Iron heart', '+30 maximum health.', 'heart'],
+  ['Burn core', '+16% damage.', 'ember'],
+  ['Leech fang', 'Restore 4 HP on kill.', 'fang'],
+  ['Boot jets', '+12% move speed.', 'jets'],
+  ['Halo', 'Reduce incoming damage.', 'halo'],
+  ['Scrap', 'Spent first at printers and cauldrons.', 'scrap'],
 ]
 export const tierNames = ['Calm', 'Rising', 'Severe', 'Brutal', 'Frenzy', 'Chaos', 'Abyss']
+export const rageThreshold = 0.47
+export const enraged = (enemy) => enemy.hp < enemy.max * rageThreshold
 export function scale(seconds, stage, loops, mode) {
   let index = stage + loops * 5
   let pressure = (seconds / 110 + index * 0.642) * [0.68, 1, 1.38][mode]

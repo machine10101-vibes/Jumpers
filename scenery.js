@@ -52,7 +52,7 @@ function rosette(s, x, y, z, size, n, rand, violet = false) {
       rise = size * (1.32 - (0.71 * j) / n) * (0.75 + rand() * 0.67)
     const c = new T.Color(violet ? '#ad39ae' : j % 3 ? '#2bab55' : '#6aac24')
     const tip = new T.Color(violet ? '#ffc686' : j % 5 ? '#c5ed34' : '#ff9943')
-    s.patch(2, 6, (u, v) => {
+    s.patch(4, 8, (u, v) => {
       const side = (u - 0.5) * size * 0.37 * pow(sin(v * PI), 0.72)
       const t = reach * pow(v, 1.55)
       const p = V(
@@ -60,7 +60,11 @@ function rosette(s, x, y, z, size, n, rand, violet = false) {
         y + rise * sin(v * 2.22) - Math.abs(side) * 0.59,
         z + t * cos(a) - side * sin(a),
       )
-      return [p, c.clone().lerp(tip, v * v * 0.92), (0.56 + 1.29 * v) * (u === 1 ? 0.67 : 1)]
+      return [
+        p,
+        c.clone().lerp(tip, v * v * 0.92),
+        (0.56 + 1.29 * v) * (u === 1 ? 0.67 : u === 0.5 ? 1.22 : 1),
+      ]
     })
   }
 }
@@ -73,11 +77,11 @@ function garden(g, s, h, rand) {
     const sill = (u) => 5.4 + 11.8 * pow(sin(PI * u), 2) * (1.15 - 0.52 * u)
     // Offset the crown relative to the sill. Two rising branches join at
     // each supporting fin, framing an open window onto the sky.
-    s.patch(52, 7, (u, v) => {
+    s.patch(84, 7, (u, v) => {
       const r = 60 - 0.85 * sin(PI * v) + 0.6 * cos(tau * u)
       return [border(angle(u), r, -5 + v * (5 + sill(u))), pearl, 0.58 + 0.54 * v]
     })
-    s.patch(52, 5, (u, v) => {
+    s.patch(84, 5, (u, v) => {
       const a = angle(u),
         cut = pow(Math.max(0, sin(PI * u)), 0.48)
       const lower = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
@@ -88,7 +92,7 @@ function garden(g, s, h, rand) {
         0.62 + 0.44 * v,
       ]
     })
-    s.patch(52, 6, (u, v) => {
+    s.patch(84, 6, (u, v) => {
       const a = angle(u),
         cut = pow(Math.max(0, sin(PI * u)), 0.48),
         y = 3.6 + cut * (16 + 2.8 * sin(u * PI * 1.2))
@@ -98,7 +102,7 @@ function garden(g, s, h, rand) {
         0.65 + 0.32 * cos(v * PI),
       ]
     })
-    s.patch(52, 5, (u, v) => [
+    s.patch(84, 5, (u, v) => [
       border(angle(u), 60 + 0.6 * cos(tau * u) + v * 4, sill(u) + 0.65 * sin(v * PI)),
       pearl,
     ])
@@ -114,7 +118,7 @@ function garden(g, s, h, rand) {
         mid + (2 * v - 1) * dy,
       )
     }
-    s.patch(46, 10, (u, v) => [
+    s.patch(64, 14, (u, v) => [
       inset(u, v),
       '#68b528',
       0.38 + 0.65 * sin(v * PI) * (0.45 + 0.55 * sin(u * PI)),
@@ -192,7 +196,7 @@ function transit(g, x, y, z, r, angle, tilt, moon = false) {
   hoop(o, edge, 0, 0, 0.016 * r, r * 0.885, 0.017)
   hoop(o, moon ? '!#91aeff' : '!#fff6ab', 0, 0, 0.03 * r, r * 0.858, 0.004)
   const n = 24
-  const piece = new T.TorusGeometry(r, r * 0.13, 10, 6, tau / n - 0.013)
+  const piece = new T.TorusGeometry(r, r * 0.13, 16, 9, tau / n - 0.013)
   for (let j = 0; j < n; j++) {
     const a = (tau * j) / n
     const segment = mesh(
@@ -201,6 +205,35 @@ function transit(g, x, y, z, r, angle, tilt, moon = false) {
       moon ? (j % 3 ? '#2a4262' : '#354b74') : j % 4 ? '#ece3d9' : '#ba99bc',
     )
     segment.rotation.z = a
+    for (let s of sides) {
+      const t = a + 0.126
+      box(
+        o,
+        j % 4 ? joint : edge,
+        r * cos(t),
+        r * sin(t),
+        s * 0.13 * r,
+        0.12 * r,
+        0.031 * r,
+        0.02 * r,
+        0,
+        0,
+        t,
+      )
+      box(
+        o,
+        edge,
+        0.936 * r * cos(t),
+        0.936 * r * sin(t),
+        s * 0.12 * r,
+        0.027 * r,
+        0.029 * r,
+        0.021 * r,
+        0,
+        0,
+        t,
+      )
+    }
     if (j % 3 === 0)
       box(o, edge, r * cos(a), r * sin(a), 0.116 * r, 0.118 * r, 0.018 * r, 0.022 * r, 0, 0, a)
   }
@@ -371,6 +404,22 @@ export function landmarks(scene, i, h, glow) {
     for (const x of [-26, -18, 18, 26])
       for (const z of [-17, 17]) {
         const y = h(x, z)
+        if (i === 0 || i === 1)
+          for (let j = 0; j < 12; j++) {
+            const a = (j * PI) / 6
+            box(
+              g,
+              j % 3 ? pearl : gold,
+              x + sin(a) * 1.186,
+              y + 0.801,
+              z + cos(a) * 1.186,
+              0.145,
+              0.744,
+              0.128,
+              0,
+              a,
+            )
+          }
         if (i === 4) flower(x, z, Math.abs(x) === 18 ? 8 : 12, true)
         else if (!i) basin(g, s, x, y, z, 1.38, rand)
         else if (i === 1) {
@@ -408,6 +457,17 @@ export function landmarks(scene, i, h, glow) {
               -a,
             )
           }
+          for (let j = 0; j < 4; j++)
+            box(
+              g,
+              j === 3 ? tint : '#53618f',
+              x,
+              y + height * (0.14 + 0.055 * j),
+              z,
+              2.239,
+              0.084,
+              2.239,
+            )
           box(g, tint, x, y + height + 0.4, z, 2.02, 0.41, 2.02)
           box(g, '#161331', x, y + height + 1.03, z, 2.1, 0.91, 2.1)
           glow(g, i === 3 ? '#ff5714' : '#29c0ff', x, y + height + 0.32, z, 7, 4)
@@ -428,7 +488,7 @@ function fields(g, s, h, rand, glow) {
       r = m * 0.41
     const top = y + m
     cyl(g, '#4c2454', x, y + 0.4 * m, z, m * 0.093, 1.27 * m, 0.32, 9)
-    s.patch(36, 7, (u, v) => {
+    s.patch(72, 12, (u, v) => {
       const a = tau * u,
         flute = cos(a * 9)
       const d = r * (0.16 + v * (0.88 + 0.089 * flute))
@@ -447,6 +507,18 @@ function fields(g, s, h, rand, glow) {
           u = x + sin(a) * 0.73 * r,
           v = z + cos(a) * 0.73 * r,
           d = r * (0.42 + 0.71 * rand())
+        const lip = V(x + sin(a) * r * 1.126, top - 0.094 * r, z + cos(a) * r * 1.126)
+        rod(
+          g,
+          '#ffb582',
+          V(x + sin(a) * r * 0.875, top + 0.273 * r, z + cos(a) * r * 0.875),
+          lip,
+          0.033 * r,
+          0.62,
+          5,
+        )
+        rock(g, '#ff9391', ...lip.toArray(), 0.086 * r, 0.131 * r, 0.081 * r, 0, a, 0.34)
+        rock(g, '#fc975e', u, top - d + 0.112 * r, v, 0.071 * r, 0.082 * r, 0.072 * r)
         cyl(g, '#b95086', u, top - 0.5 * d, v, 0.022 * r, d, 0.46, 5)
         rock(g, k % 2 ? '!#fc79c0' : '!#ffe47b', u, top - d, v, 0.048 * r, 0.12 * r, 0.048 * r)
       }
@@ -502,11 +574,40 @@ function feature(g, x, y, z, i, size, rand) {
         a,
         0.16,
       )
+      for (let t of sides) {
+        const angle = a + t * 0.8
+        rock(
+          g,
+          j % 2 ? '#93ce53' : '#70bc58',
+          u + sin(angle) * 3.48 * m,
+          top + 1.039 * m,
+          v + cos(angle) * 3.48 * m,
+          1.77 * m,
+          0.963 * m,
+          1.219 * m,
+          -0.41,
+          angle,
+          0.24,
+        )
+      }
       rock(g, '#cddd54', u, top + 2.36 * m, v, 3.1 * m, 1.23 * m, 2.88 * m, 0, a, 0.12)
       for (let k = 0; k < 3; k++) {
         const px = u + sin(k + a) * 2.82 * m,
           pz = v + cos(k + a) * 2.82 * m,
           l = (1 + rand() * 4) * m
+        rock(
+          g,
+          '#65bc68',
+          px + 0.149 * m,
+          top - 0.73 * l,
+          pz,
+          0.192 * m,
+          0.459 * m,
+          0.168 * m,
+          0.22,
+          a,
+          0.56,
+        )
         cyl(g, '#1a6255', px, top - l / 2, pz, 0.076 * m, l, 0.72, 4)
         rock(g, '!#ffce4d', px, top - l, pz, 0.1 * m, 0.33 * m, 0.11 * m)
       }
@@ -542,6 +643,20 @@ function feature(g, x, y, z, i, size, rand) {
         x + j * 0.132,
         0.085 * lean,
       )
+      cyl(
+        g,
+        j % 2 ? '#ffb673' : '#903543',
+        x + j * lean * m * 0.28,
+        y + (j * 2 - 0.182) * m,
+        z,
+        w * 1.073,
+        0.116 * m,
+        1,
+        7,
+        0,
+        x + j * 0.132,
+        0.085 * lean,
+      )
       if (j >= 3) {
         const a = j * 2.4 + x
         rock(
@@ -569,6 +684,20 @@ function feature(g, x, y, z, i, size, rand) {
       const tip = base.clone().add(V(2.1 * d * sin(a), height, 2.1 * d * cos(a)))
       const shoulder = base.clone().lerp(tip, 0.77)
       rod(g, j % 2 ? '#367cb1' : '#63c6e8', base, shoulder, 1.19 * m, 0.71, 5)
+      const facet = shoulder.clone().add(V(0.68 * m * sin(a), 0, 0.68 * m * cos(a)))
+      rod(
+        g,
+        '#b4edff',
+        base
+          .clone()
+          .lerp(tip, 0.29)
+          .add(V(m * sin(a), 0, m * cos(a))),
+        facet,
+        0.102 * m,
+        0.73,
+        4,
+      )
+      rod(g, '!#ecffff', facet, tip, 0.074 * m, 0.023, 4)
       rod(g, '#c7efff', shoulder, tip, 0.85 * m, 0.01, 5)
       rod(g, '!#90ffff', base.clone().add(V(0, 0, 0.92 * m)), tip, 0.066 * m, 0.31, 4)
     }
@@ -578,6 +707,19 @@ function feature(g, x, y, z, i, size, rand) {
     cyl(g, '#29142f', x, y + h / 2 - 1, z, 2.35 * m, h + 2, 1, 8)
     for (let j = 0; j < 8; j++) {
       const a = (j * PI) / 4
+      for (let k = 0; k < 4; k++)
+        box(
+          g,
+          k === 3 ? '#ed9b55' : '#401e3a',
+          x + sin(a) * 2.491 * m,
+          y + h * (0.301 + 0.174 * k),
+          z + cos(a) * 2.491 * m,
+          1.134 * m,
+          0.254 * m,
+          0.337 * m,
+          0,
+          a,
+        )
       box(
         g,
         '#7e3553',
@@ -623,6 +765,35 @@ function feature(g, x, y, z, i, size, rand) {
     for (let j = 0; j < 4; j++) {
       const u = x + j * 0.5 * m * sin(a),
         v = z + j * 0.5 * m * cos(a)
+      for (let k = 0; k < 4; k++) {
+        const t = a + j * 0.11 + (k * PI) / 2
+        box(
+          g,
+          j === 3 ? '#b68155' : '#4773a7',
+          u + sin(t) * 1.431 * m,
+          y + (1 + j * 5) * m,
+          v + cos(t) * 1.431 * m,
+          0.376 * m,
+          3.296 * m,
+          0.063 * m,
+          0,
+          t,
+          j * 0.042,
+        )
+        box(
+          g,
+          cyan,
+          u + sin(t) * 1.472 * m,
+          y + (1 + j * 5) * m,
+          v + cos(t) * 1.472 * m,
+          0.061 * m,
+          1.761 * m,
+          0.062 * m,
+          0,
+          t,
+          j * 0.042,
+        )
+      }
       box(
         g,
         '#151c43',

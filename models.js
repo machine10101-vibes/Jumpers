@@ -129,13 +129,18 @@ phong.onBeforeCompile = (shader) => {
  float strip=smoothstep(.26,.34,refl.y)-smoothstep(.44,.49,refl.y);
  vec3 spec=vec3(.14,.18,.255)*smoothstep(.83,.957,gloss)+vec3(.62,.68,.71)*smoothstep(.972,.991,gloss);
  vec3 bounce=(.013+.126*enamel)*vec3(.54,.86,1.)*smoothstep(-.1,.74,refl.y);
- outgoingLight=outgoingLight*lightBand+edge+spec+bounce+strip*(.014+.065*enamel);
+ float rimFilm=smoothstep(.55,.95,1.-facing);
+ vec3 edgeTint=mix(vec3(.042,.12,.23),vec3(.34,.23,.11),smoothstep(-.25,.8,normal.y));
+ float sheen=smoothstep(.925,.995,dot(refl,normalize(vec3(.67,.33,.75))));
+ outgoingLight=outgoingLight*lightBand+edge+spec+bounce+strip*(.018+.085*enamel)
+  +rimFilm*edgeTint+vec3(.12,.145,.19)*sheen;
  #include <opaque_fragment>`,
   )
 }
 export function dispose(p) {
   p.traverse((o) => {
     if (o.isLight) o.shadow?.dispose()
+    if (o.isInstancedMesh) o.dispose()
     if (o.geometry?.userData.baked) o.geometry.dispose()
     if (o.material?.userData.temp) o.material.dispose()
   })
@@ -143,7 +148,7 @@ export function dispose(p) {
 }
 
 // A shared sculpted rig. Each cross section is [height, half width, depth, forward offset].
-function shellPart(parent, color, profile, n = 18) {
+function shellPart(parent, color, profile, n = 28) {
   const v = [],
     idx = []
   for (let j = 0; j < profile.length; j++) {
@@ -258,8 +263,10 @@ export function pilot(id, alt = false) {
  float y=n.y+.18*n.x+.054*sin(6.*n.x+n.z);
  float sun=dot(n,normalize(vec3(-.38,.58,.83)));
  float edge=1.-clamp(dot(n,normalize(view)),0.,1.);
- vec3 c=mix(vec3(.59,.34,.23),vec3(.95,.78,.46),smoothstep(-.63,-.61,y));
- c=mix(c,vec3(1.,.93,.71),smoothstep(-.09,-.07,y));
+ vec3 c=mix(vec3(.051,.063,.13),vec3(.96,.43,.12),smoothstep(-.44,-.39,y));
+ c=mix(c,vec3(.99,.78,.39),smoothstep(.08,.28,y));
+ c=mix(c,vec3(.044,.052,.094),.86*(1.-smoothstep(.166,.211,abs(y-.036))));
+ c+=vec3(.64,.93,1.)*(1.-smoothstep(.012,.024,abs(y-.029)))*smoothstep(.1,.37,abs(n.x));
  c=mix(c,vec3(1.,.997,.94),smoothstep(.41,.44,y));
  c*=.75+.24*smoothstep(-.64,.62,n.y);
  c+=pow(edge,2.8)*vec3(.33,.51,.69)+vec3(.19,.12,.08)*smoothstep(.89,.97,sun);
@@ -271,7 +278,7 @@ export function pilot(id, alt = false) {
     const glass = group(head)
     mesh(
       glass,
-      cached('dome', () => new T.SphereGeometry(1, 36, 24)),
+      cached('dome', () => new T.SphereGeometry(1, 64, 44)),
       visor,
       0,
       0.192,
@@ -389,6 +396,7 @@ export function pilot(id, alt = false) {
         ],
         6,
       )
+      rod(tail, lamp, V(s * 0.098, -0.317, -0.166), V(s * 0.072, -0.63, -0.216), 0.012, 0.51, 4)
       bake(tail)
     }
     if (heavy) {
@@ -439,6 +447,9 @@ export function pilot(id, alt = false) {
     plate(foot, ink, 0, 0.01, 0.063, 0.183, 0.164, 0.314, -0.05)
     plate(foot, steel, 0, -0.02, 0.162, 0.18, 0.084, 0.152)
     plate(foot, ink, 0, -0.066, 0.072, 0.19, 0.043, 0.348)
+    for (let k = 0; k < 4; k++)
+      box(foot, steel, s * 0.089, -0.059, 0.004 + 0.061 * k, 0.026, 0.041, 0.028)
+    plate(foot, paint, 0, 0.032, 0.166, 0.175, 0.043, 0.107, -0.13)
     bake(foot)
     if (heavy) {
       hip.scale.x = 1.6
@@ -501,6 +512,36 @@ export function pilot(id, alt = false) {
       rod(knee, lamp, V(s * 0.088, -0.138, 0.047), V(s * 0.067, -0.349, -0.022), 0.017, 0.31)
       rod(elbow, lamp, V(s * 0.087, -0.031, 0.031), V(s * 0.06, -0.244, 0.051), 0.014, 0.4)
     }
+    const armorDepth = heavy ? 0.2 : id === 5 || id === 7 ? 0.164 : 0.112
+    box(knee, ink, 0, -0.203, armorDepth, 0.127, 0.142, 0.024, -0.11)
+    for (let j = 0; j < 3; j++) {
+      box(
+        knee,
+        j === 0 ? lamp : steel,
+        0,
+        -0.156 - j * 0.042,
+        armorDepth + 0.016 - j * 0.004,
+        0.099 - j * 0.019,
+        0.014,
+        0.015,
+        -0.11,
+      )
+      box(
+        upper,
+        j === 0 ? lamp : steel,
+        s * 0.068,
+        0.041 - j * 0.038,
+        id === 5 || id === 7 ? 0.203 : heavy ? 0.163 : 0.131,
+        0.089,
+        0.016,
+        0.024,
+        0,
+        0,
+        -s * 0.29,
+      )
+    }
+    cyl(hip, accent, 0, -0.328, 0.047, 0.112, 0.035, 1, 12)
+    cyl(elbow, steel, 0, -0.296, 0.035, 0.082, 0.023, 1, 16)
     bake(knee)
     bake(hip)
     bake(upper)
@@ -520,6 +561,15 @@ export function pilot(id, alt = false) {
         gun.userData.strings.push(string)
         rod(gun, lamp, V(0.041, k * 0.41, 0.187), V(0.028, k * 0.676, 0.119), 0.011)
       }
+      const arrow = (gun.userData.arrow = group(gun))
+      rod(arrow, lamp, V(), V(0, 0, 1.06), 0.013)
+      rod(arrow, '!#fffef1', V(0, 0, 1.03), V(0, 0, 1.32), 0.064, 0.01, 4)
+      for (const k of sides)
+        rod(arrow, lamp, V(0, 0.071 * k, 0.025), V(0, 0, 0.237), 0.032, 0.21, 4)
+      for (let k of sides) rod(arrow, paint, V(k * 0.072, 0, 0.031), V(0, 0, 0.27), 0.029, 0.01, 4)
+      cyl(arrow, steel, 0, 0, 1.019, 0.033, 0.065, 1, 12, Math.PI / 2)
+      bake(arrow)
+      arrow.visible = false
       rock(gun, lamp, 0, 0, 0.136, 0.044, 0.098, 0.053)
     } else if (heavy) {
       cyl(gun, midnight, 0, 0, 0.13, 0.173, 0.361, 1, 10, Math.PI / 2)
@@ -542,6 +592,7 @@ export function pilot(id, alt = false) {
         if (shade) cyl(gun, steel, 0, 0.197, 0.143, 0.057, 0.231, 1, 10, Math.PI / 2)
       }
     }
+    hardpoints(gun, id, s, paint, accent, lamp)
     bake(gun)
   }
   if (shade || archer)
@@ -560,6 +611,7 @@ export function pilot(id, alt = false) {
         0,
         (i - 1) * 0.086,
       )
+  trimSuit(body, head, id, paint, accent, lamp)
   bake(head)
   bake(body)
   root.traverse((o) => {
@@ -798,5 +850,209 @@ function weapon(id, g, s, c, a, l) {
       let t = (tau * j) / 6
       rock(g, c, 0.253 * Math.sin(t), 0.253 * Math.cos(t), 0.313, 0.043, 0.096, 0.064, 0, 0, -t)
     }
+  }
+}
+// Seam piping and hardpoints live on the original joints. Bake them with
+// the underlying plates so they do not cost a draw call per fastener.
+function trimSuit(body, head, id, paint, accent, lamp) {
+  const alloy = '#a8bcd1',
+    front = Math.PI / 2
+  for (const s of sides) {
+    const p = V(0.024 * s, 0.46, 0.219),
+      q = V(0.229 * s, 0.601, 0.156)
+    rod(body, ink, p, q, 0.031, 0.65, 5)
+    rod(body, alloy, p.add(V(0, 0.012, 0.019)), q.add(V(0, 0.013, 0.012)), 0.009, 0.62)
+    rod(body, lamp, V(0.053 * s, 0.488, 0.237), V(0.14 * s, 0.549, 0.206), 0.008, 0.68)
+    for (let j = 0; j < 3; j++) {
+      const y = 0.15 + j * 0.049
+      rod(
+        body,
+        j === 1 ? accent : steel,
+        V(0.019 * s, y, 0.159),
+        V(0.151 * s, y + 0.033, 0.099),
+        0.018,
+        0.74,
+        5,
+      )
+      box(body, j === 1 ? lamp : alloy, s * 0.19, 0.342 + 0.056 * j, -0.371, 0.071, 0.012, 0.011)
+    }
+    cyl(body, ink, s * 0.194, 0.246, -0.282, 0.082, 0.028, 1, 16)
+    cyl(body, alloy, s * 0.194, 0.503, -0.282, 0.094, 0.024, 1, 16)
+    cyl(body, steel, s * 0.18, 0.434, -0.391, 0.029, 0.017, 1, 8, front)
+    // Each helmet retains its original role silhouette.
+    if (id === 0) {
+      rod(head, paint, V(0.208 * s, 0.038, 0.069), V(0.15 * s, 0.023, 0.178), 0.035, 1, 6)
+      rod(head, steel, V(0.16 * s, 0.028, 0.164), V(0.044 * s, 0.008, 0.206), 0.027, 1, 6)
+      cyl(head, ink, 0.251 * s, 0.146, 0.014, 0.097, 0.043, 1, 16, 0, 0, front)
+      cyl(head, lamp, 0.276 * s, 0.146, 0.014, 0.05, 0.013, 1, 12, 0, 0, front)
+    } else if (id === 1) {
+      for (let k = 0; k < 3; k++)
+        rod(
+          head,
+          k === 1 ? lamp : accent,
+          V(0.137 * s, 0.13 + 0.039 * k, 0.24),
+          V(0.194 * s, 0.158 + 0.04 * k, 0.147),
+          0.012,
+          0.57,
+        )
+    } else if (id === 2) {
+      rod(head, '#eaa448', V(0.079 * s, 0.323, 0.223), V(0.21 * s, 0.307, 0.134), 0.014, 0.63)
+      rod(head, alloy, V(0.038 * s, 0.063, 0.191), V(0.167 * s, 0.139, 0.125), 0.019, 0.7)
+      box(head, '!#78f3df', s * 0.082, 0.174, 0.193, 0.085, 0.011, 0.025, 0, s * 0.34, s * 0.1)
+    } else if (id === 3) {
+      plate(head, steel, s * 0.16, 0.162, 0.223, 0.063, 0.148, 0.037)
+      for (let k = 0; k < 3; k++)
+        box(head, lamp, s * 0.16, 0.123 + k * 0.039, 0.245, 0.041, 0.012, 0.012)
+    } else if (id === 4) {
+      rod(head, alloy, V(0.126 * s, 0.2, 0.205), V(0.199 * s, 0.391, -0.195), 0.027, 0.02, 4)
+      rod(body, lamp, V(0.07 * s, 0.677, -0.251), V(0.328 * s, 0.936, -0.493), 0.026, 0.03, 4)
+    } else if (id === 5) {
+      cyl(head, accent, s * 0.23, 0.19, 0.052, 0.084, 0.09, 1, 12, 0, 0, front)
+      cyl(head, lamp, s * 0.277, 0.19, 0.052, 0.048, 0.012, 1, 8, 0, 0, front)
+    } else if (id === 6) {
+      rod(head, lamp, V(0.067 * s, 0.079, 0.248), V(0.184 * s, 0.052, 0.192), 0.008, 0.05)
+      rod(head, alloy, V(0.085 * s, 0.264, 0.184), V(0.193 * s, 0.339, 0.085), 0.021, 0.06, 4)
+    } else if (id === 7) {
+      for (let j = 0; j < 3; j++)
+        box(
+          head,
+          '#ffc560',
+          (0.034 + j * 0.047) * s,
+          0.11,
+          0.281,
+          0.019,
+          0.115,
+          0.021,
+          0,
+          0,
+          -s * 0.19,
+        )
+      rod(head, alloy, V(0.176 * s, 0.273, 0.266), V(0.246 * s, 0.398, 0.129), 0.031, 0.08, 4)
+    } else {
+      for (let j = 0; j < 4; j++) {
+        const t = s * (0.42 + j * 0.54)
+        rock(
+          body,
+          lamp,
+          0.429 * Math.sin(t),
+          0.918 + 0.429 * Math.cos(t),
+          -0.27,
+          0.024,
+          0.057,
+          0.026,
+          0,
+          0,
+          -t,
+        )
+      }
+    }
+  }
+  cyl(body, ink, 0, 0.491, 0.227, 0.071, 0.039, 1, 6, front)
+  cyl(body, lamp, 0, 0.491, 0.251, 0.042, 0.018, 1, 3 + id, front)
+  cyl(body, alloy, 0, 0.49, -0.398, 0.091, 0.033, 1, 8, front)
+  cyl(body, ink, 0, 0.49, -0.423, 0.07, 0.021, 1, 8, front)
+  cyl(body, lamp, 0, 0.49, -0.438, 0.047, 0.013, 1, 3 + id, front)
+}
+function hardpoints(g, id, s, paint, accent, lamp) {
+  const front = Math.PI / 2,
+    alloy = '#9eadc5'
+  if (id === 0 || (id === 2 && s > 0)) {
+    const z = id === 0 ? 0.465 : 0.71
+    cyl(g, steel, 0, 0.06, z - 0.025, 0.061, 0.064, 1, 16, front)
+    cyl(g, ink, 0, 0.06, z + 0.009, 0.039, 0.009, 1, 16, front)
+    cyl(g, lamp, 0, 0.06, z + 0.016, 0.019, 0.006, 1, 12, front)
+    plate(g, paint, 0, 0.128, 0.027, 0.13, 0.048, 0.226)
+    for (let k = 0; k < 5; k++)
+      box(g, k === 4 ? lamp : ink, 0, 0.148, -0.041 + 0.032 * k, 0.137, 0.014, 0.014, 0.14)
+    plate(g, midnight, 0, -0.061, -0.023, 0.09, 0.209, 0.114, 0.17)
+    rod(g, alloy, V(0, -0.092, 0.029), V(0, 0.005, 0.154), 0.013)
+  } else if (id === 1 && s > 0) {
+    for (let k of sides) {
+      cyl(g, steel, 0, 0.688 * k, 0.097, 0.079, 0.082, 1, 16, 0, 0, front)
+      cyl(g, lamp, 0, 0.688 * k, 0.097, 0.038, 0.099, 1, 8, 0, 0, front)
+      rod(g, accent, V(0, 0.662 * k, 0.124), V(0, 0.378 * k, 0.282), 0.026, 0.42, 5)
+      rod(g, alloy, V(0, 0.378 * k, 0.282), V(0, 0.201 * k, 0.107), 0.019, 0.52, 5)
+    }
+    hoop(g, paint, 0.064, 0.087, 0.113, 0.067, 0.139)
+  } else if (id === 2) {
+    for (let k of sides)
+      rod(g, alloy, V(k * 0.047, 0.009, 0.073), V(0, 0.069, 0.575), 0.018, 0.055, 4)
+    rod(g, accent, V(0, -0.118, 0.067), V(0, 0.14, 0.034), 0.041, 0.66, 5)
+  } else if (id === 3 || (id === 5 && s < 0)) {
+    const r = id === 5 ? 0.27 : 0.17
+    for (let j = 0; j < 8; j++) {
+      const t = (j * tau) / 8
+      box(
+        g,
+        j % 2 ? paint : steel,
+        r * Math.sin(t),
+        r * Math.cos(t),
+        0.092,
+        0.057,
+        0.055,
+        0.204,
+        0,
+        0,
+        -t,
+      )
+      box(
+        g,
+        lamp,
+        r * 1.09 * Math.sin(t),
+        r * 1.09 * Math.cos(t),
+        0.079,
+        0.013,
+        0.019,
+        0.093,
+        0,
+        0,
+        -t,
+      )
+    }
+    for (const z of id === 5 ? [0.72, 0.874] : [0.297, 0.348, 0.606]) {
+      const radius = id === 5 ? (z > 0.8 ? 0.163 : 0.273) : 0.143
+      hoop(g, z === 0.348 ? lamp : alloy, 0, 0, z, radius, 0.064)
+    }
+  } else if ((id === 4 && s < 0) || id === 6 || (id === 7 && s < 0)) {
+    const radius = id === 7 ? 0.067 : 0.044
+    for (let j = 0; j < 8; j++)
+      cyl(g, j % 3 ? steel : accent, 0, 0, -0.176 + 0.044 * j, radius, 0.016, 1, 10, front)
+    if (id === 4)
+      for (const k of sides) {
+        rod(g, alloy, V(0, 0.023 * k, 0.722), V(0, 0.196 * k, 1.193), 0.037, 0.53, 4)
+        rod(g, paint, V(0, 0.196 * k, 1.193), V(0, 0.062 * k, 1.435), 0.031, 0.017, 4)
+      }
+    if (id === 6) {
+      rod(g, alloy, V(-s * 0.042, -0.05, 0.19), V(s * 0.13, 0.155, 1.023), 0.023, 0.044, 4)
+      cyl(g, lamp, 0, 0, 0.142, 0.045, 0.15, 1, 6, 0, 0, front)
+    }
+    if (id === 7)
+      for (const k of sides) {
+        cyl(g, ink, 0.223 * k, 0, 0.812, 0.147, 0.038, 1, 8, 0, 0, front)
+        cyl(g, lamp, 0.245 * k, 0, 0.812, 0.084, 0.015, 1, 6, 0, 0, front)
+        for (let j = -1; j <= 1; j++)
+          box(g, alloy, 0, 0.481 * k, 0.814 + j * 0.127, 0.423, 0.033, 0.037)
+      }
+  } else if (id === 7 || id === 8) {
+    const shield = id === 7
+    for (let j = 0; j < 12; j++) {
+      let t = (tau * (j + 0.5)) / 12
+      let x = (shield ? 0.269 : 0.216) * Math.sin(t),
+        y = (shield ? 0.13 : 0) + (shield ? 0.398 : 0.216) * Math.cos(t)
+      box(
+        g,
+        j % 3 ? alloy : lamp,
+        x,
+        y,
+        shield ? 0.22 : 0.319,
+        0.021,
+        j % 3 ? 0.045 : 0.087,
+        0.034,
+        0,
+        0,
+        -t,
+      )
+    }
+    if (!shield) hoop(g, alloy, 0, 0, 0.325, 0.185, 0.046)
   }
 }

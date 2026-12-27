@@ -54,14 +54,17 @@ export function lens(renderer) {
     vec3 c=texture2D(frame,v).rgb;
     vec2 x=vec2(pixel.x,0.),y=vec2(0.,pixel.y);
     vec3 surround=.25*(texture2D(frame,v+x).rgb+texture2D(frame,v-x).rgb+texture2D(frame,v+y).rgb+texture2D(frame,v-y).rgb);
-    c+=clamp((c-surround)*.24,vec3(-.036),vec3(.036));
+    // Preserve thin geometry and avoid light outlines on silhouettes.
+    vec3 contrast=abs(c-surround);
+    vec3 sharp=mix(vec3(.39),vec3(.11),smoothstep(.04,.28,contrast));
+    c+=clamp((c-surround)*sharp,vec3(-.041),vec3(.041));
     vec3 air=texture2D(glare,v).rgb;
-    c+=air*strength*(1.-.69*c);
+    c+=air*strength*(1.-.78*c);
     float luma=dot(c,vec3(.23,.67,.10));
     c=mix(vec3(luma),c,1.054);
     c+=.031*(smoothstep(.2,.85,c)-.38);
     c+=vec3(.008,.014,.036)*(1.-smoothstep(.0,.4,luma));
-    c*=1.-.24*smoothstep(.26,.75,length(v-.5));
+    c*=1.-.18*smoothstep(.26,.75,length(v-.5));
     gl_FragColor=vec4(c,1.);
   `)
   function run(mat, input, output) {

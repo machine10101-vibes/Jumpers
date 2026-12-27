@@ -18,7 +18,10 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 
 | Action | Desktop | Touch |
 | --- | --- | --- |
-| Look | Mouse or drag | Drag the playfield |
+| Look | Mouse, drag or arrow keys | Drag the field or slide while holding Fire or Alt |
+| Zoom out or in | Wheel down or up, or press − or + | Pinch together or spread two fingers on the field |
+| Reset zoom | 0 | Cycle the magnifier back to Default |
+| Level camera | C | Drag vertically |
 | Move and sprint | WASD, hold F to sprint | Left stick, push fully to sprint |
 | Jump | Space | Up arrow |
 | Primary and secondary | Left and right mouse | Fire and Alt |
@@ -29,15 +32,17 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Take a cyan launch pad | Space or E | Up arrow or Use |
 | Pause and inspect build | P or Tab | Pause icon |
 
+Open **Controls & view** from the hangar or pause menu to set camera distance, adjust mouse and touch sensitivity separately, invert vertical aiming or switch F between hold and toggle. Preferences are saved in this browser when local storage is available. Zoom increases camera distance by up to 30%. The touch magnifier cycles through the original view, +15% and +30%. The camera moves closer near obstacles and returns to your chosen distance when clear.
+
 Desktop play supports landscape, square and portrait windows. Resize during a run to adjust the view. On touchscreen computers the controls follow the last input, so a mouse click or keypress returns to desktop controls.
 
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
 
 ## Reading combat
 
-Watch a creature’s stance as it lines up a strike. Crawlers draw back before lunging. Wisps aim and fold their vanes. Guardians lift both arms before a ground slam. Move when the warning locks. A stunned creature drops its attack.
+Watch a creature’s stance as it lines up a strike. Crawlers draw back before lunging. Wisps aim and fold their vanes. Guardians lift both arms before a ground slam. Move when the warning locks. A stunned creature drops its attack. Watch the shell arc toward a mortar circle. Each red line in a guardian fan shows one incoming shot.
 
-The red arc around the reticle points toward incoming damage. A brief orange flash shows which enemy took the hit. A critical hit gives a brighter flash and a larger gold number. Rewards arrive on the final hit, even while the creature is still falling.
+The red arc around the reticle points toward incoming damage. A brief orange flash shows which enemy took the hit. A critical hit gives a brighter flash and a larger gold number. White diagonal marks on the reticle confirm a hit. Gold marks signal a critical hit and red marks confirm a kill. Rewards arrive on the final hit, even while the creature is still falling.
 
 ## Field guide
 
@@ -53,7 +58,7 @@ The red arc around the reticle points toward incoming damage. A brief orange fla
 
 Hold the primary attack to chain strikes. A cyan ring fills during windup. Adjust your aim before it fills. Gold brackets mark an assisted target. Melee combos reset after a short break. You can move while aiming.
 
-When an enemy winds up, watch for a red sightline, a circle or a lane. Once the warning locks, leave it before the fill reaches the edge. You can jump over ground strikes. Move sideways out of beam lanes. A stun or stealth can break an enemy windup. Projectiles already in flight keep moving.
+When an enemy winds up, watch for a red sightline, a circle or a lane. Once the warning locks, leave it before the fill reaches the edge. You can jump over ground strikes. Move sideways out of beam lanes. A stun or stealth can break an enemy windup. Released wisp bolts and guardian volleys keep moving. A mortar shell is part of its ground warning and disappears if you interrupt the caster.
 
 In the hangar or pause menu, cycle Graphics. High uses the display resolution. Ultra renders at up to 1.5 times that resolution per axis. Both stay within a 3840-pixel long edge and an 8.3-megapixel budget. High and Ultra also add selective bloom, contrast and sharpening. Adaptive skips the finishing pass, lowers resolution and disables dynamic shadows under load. The interface stays sharp in every mode.
 
@@ -64,6 +69,10 @@ The scrapper converts up to ten copies of one item into scrap. A printer exchang
 ## Exploring the regions
 
 Each region spans about 302 m on a side (91,260 m²). Climb on foot or use the 24 cyan launch pads to follow the outer ridges or cross the center. Each route has a return pad. You can fire in flight. Each of the three golden summit caches offers a free item and summons two elites when opened.
+
+Defeat both marked elites from the same cache before changing regions to earn an extra upgrade. Press V, tap Upgrade, or choose it from Pause. Pick one of three items or decide later. Earned choices carry across regions for the rest of that run.
+
+Keep kills within 5.5 seconds of each other to collect a bounty every fifth kill. Taking a hit resets the chain. Evading a hit with your movement skill refunds 30% of its cooldown once per use. The gold marker on a guardian’s health bar shows when it starts attacking faster.
 
 - Driftwood Basin has shallow winding channels and wooded hills.
 - Ember Shelf has sandstone mesas, dunes and a deep diagonal canyon.
@@ -81,7 +90,7 @@ Activate the gate and hold the perimeter for 27 cumulative seconds. Kill the gua
 - `main.js` handles the hangar, inputs, audio and menus.
 - `run.js` owns run state, enemy attacks, loot and transitions.
 - `motion.js` poses the pilot from actual travel and attack timing. `impact.js` animates creatures, hit reactions and defeat.
-- `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts.
+- `combat.js` times survivor attacks and combos. `effects.js` builds ground warnings, weapon trails and impacts. `flight.js` draws curved shot trails, muzzle blasts and mortar shells.
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
 - `terrain.js` defines the shared height fields and portal sites. `traversal.js` places launch pads, summit caches and loot. `atlas.js` draws the terrain map.
 - `world.js` lays out the field. `scenery.js` builds the landmarks and `vista.js` shades the terrain and sky. The landscape and combat markers use the same height function.

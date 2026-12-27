@@ -205,7 +205,9 @@ export function skyMaterial(stage, sky, haze, tick) {
  vec2 q=d.xz/(.31+h)*2.5;
  q.x+=tick*.012;float n=wash(q)*.52+wash(q*2.2)*.26+wash(q*4.6)*.14+wash(q*10.)*.08;
  if(region<1.5){
-   float cloud=smoothstep(.52,.74,n);
+   float wisps=wash(q*vec2(12.,38.)+n*3.);
+   float cloud=smoothstep(.52,.74,n+.038*(wisps-.5));
+   col+=vec3(1.,.87,.69)*.17*exp(-38.*abs(n-.571))*(.47+wisps);
    col=mix(col,vec3(1.,.99,.93),cloud*.84);
    col+=vec3(1.,.73,.42)*(.55*exp(-r*4.)+.75*exp(-r*13.)+1.-smoothstep(.09,.093,r));
  }else{
@@ -213,6 +215,12 @@ export function skyMaterial(stage, sky, haze, tick) {
    float nebula=exp(-7.*abs(uv.y-.24*uv.x-.15+.4*(n-.5)));
    col+=vec3(.42,.12,.28)*nebula*smoothstep(.35,.73,n);
    col+=vec3(.026,.23,.52)*pow(n,3.);
+   vec2 stars=uv*127.;
+   float phase=hash21(floor(stars));
+   vec2 ray=abs(fract(stars)-.5);
+   float halo=exp(-10.*length(ray));
+   float flare=exp(-51.*min(ray.x,ray.y)-8.*max(ray.x,ray.y));
+   col+=vec3(.67,.86,1.)*step(.986,phase)*(halo+flare)*(.84+.16*sin(tick*1.72+phase*951.));
    float star=hash21(floor(uv*350.));
    col+=smoothstep(.996,1.,star)*(1.-smoothstep(.0,.42,length(fract(uv*350.)-.5)));
    if(region==2.){
@@ -342,6 +350,38 @@ export function floorMaterial(stage, tick) {
    float rim=smoothstep(-1.,11.,terrain.y+4.*ash);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.28,.34,.52)*(.46+ash),.76*rim);
    glow+=vec3(.032,.096,.21)*(1.-smoothstep(-11.,-3.,terrain.y+n));
+ }
+ // Fade out detail when a screen pixel covers more than one surface feature.
+ float coverage=max(fwidth(q.x),fwidth(q.y));
+ float closeup=1.-smoothstep(.035,.31,coverage);
+ if(closeup>0.){
+   float grit=wash(q*10.31);
+   float fine=wash(q*4.81+n);
+   float rugged=(grit-.5)*.145+(fine-.5)*.193;
+   diffuseColor.rgb*=1.+rugged*closeup;
+   if(biome<.5){
+     float current=sin(q.x*6.+n*8.+season*.93)+sin(q.y*9.+fine+season*1.24);
+     glow+=vec3(.28,.61,.55)*closeup*(1.-smoothstep(-5.1,-4.,terrain.y))*smoothstep(1.42,1.94,current);
+   }else if(biome<1.5){
+     float ridges=sin(23.*q.y+5.*sin(1.3*q.x+n)+n*15.);
+     diffuseColor.rgb*=1.+.091*ridges*closeup*(1.-smoothstep(.036,.109,coverage));
+   }else if(biome<2.5){
+     float fissure=abs(wash(q*.93+.3*n)-.5);
+     glow+=vec3(.24,.57,.72)*closeup*(1.-smoothstep(.0,.024,fissure))*smoothstep(.41,.65,fine);
+   }else if(biome==4.){
+     float filament=abs(fract(q.y*.86+2.1*n+sin(q.x*.59))-.5);
+     glow+=vec3(.43,.147,.255)*closeup*(1.-smoothstep(.004,.056,filament))*smoothstep(.51,.76,fine);
+   }else{
+     vec2 cell=abs(fract(q/6.)-.5)*6.;
+     float inset=abs(max(cell.x,cell.y)-2.75);
+     float stud=length(cell-2.54);
+     diffuseColor.rgb*=1.-.36*closeup*((1.-smoothstep(.012,.053,inset))+(1.-smoothstep(.059,.115,stud)));
+     glow+=closeup*(biome==3.?vec3(1.,.41,.067):vec3(.24,.65,1.))*(1.-smoothstep(.021,.066,stud));
+     if(biome==5.){
+       float pit=length(fract(q*1.3)-.5)-.263;
+       diffuseColor.rgb*=1.+closeup*step(.73,hash21(floor(q*1.3)))*(.24*exp(-27.*abs(pit))-.26*(1.-smoothstep(-.14,.01,pit)));
+     }
+   }
  }
  float border=${LIMIT.toFixed(5)}-max(abs(q.x),abs(q.y));
  float perimeter=(1.-smoothstep(.025,.13,abs(border)))*.85+
