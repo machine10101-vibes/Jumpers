@@ -1446,7 +1446,7 @@ article:has(.atlas) h2 {
   color: #cfd5ea;
   font-size: 1.48rem;
 }
-article:has(.atlas) button {
+article:has(.atlas) > button {
   font-size: 1.54rem;
   width: 47.8%;
   margin: 1rem 1.8% 0 0;
@@ -1462,6 +1462,61 @@ article:has(.atlas) button {
 #options {
   overflow: auto;
   scrollbar-width: thin;
+}
+.atlas canvas { cursor: pointer; border-radius: 4px; }
+.atlas .survey {
+  font: 700 clamp(13px, 1.2rem, 20px) var(--h);
+  color: #80f6ff;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.atlas .stop-detail h3 {
+  font: 700 clamp(21px, 2.2rem, 34px) var(--h);
+  color: #fff;
+  margin: .36rem 0;
+}
+.atlas .stop-detail, .atlas aside p {
+  font: 600 clamp(12px, 1.1rem, 17px)/1.4 Barlow, sans-serif;
+  color: #d2d8ee;
+}
+.atlas .connections, .atlas .key {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+}
+.atlas .connections { margin: 1rem 0; }
+.atlas .connections button {
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0;
+  padding: .44rem;
+  text-align: center;
+  min-height: 36px;
+  background: #16314c;
+  color: #bcfaff;
+  font-size: clamp(14px, 1.22rem, 20px);
+}
+.atlas .key span { font-size: clamp(13px, 1.15rem, 18px); }
+#objective .surge { color: #8ef9ff; margin: .25rem 0; }
+#objective .surge svg { width: 1rem; height: 1rem; }
+#open-map {
+  pointer-events: auto;
+  background: linear-gradient(105deg, #142d43f5, #101831e0);
+  color: #9bf9ff;
+  border: 1px solid #70f5ff82;
+  padding: .43rem .74rem;
+  font-size: clamp(12px, 1.15rem, 19px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#open-map span { color: white; }
+.touch #open-map { min-height: 36px; }
+.touch #objective { padding-block: .34rem; }
+.touch #objective div { margin-block: .36rem; }
+@media (max-height: 510px) and (orientation: landscape) {
+  .touch #objective strong { display: none; }
+  .touch #mission { width: max(13.7rem, 125px); }
 }
 /* The pilot occupies the top of a split-screen or upright window.
    Keep this breakpoint in sync with frameCamera. */

@@ -68,6 +68,10 @@ The scrapper converts up to ten copies of one item into scrap. A printer exchang
 
 ## Exploring the regions
 
+Press M or tap Map to inspect the nine stops in a region. Select a stop on the terrain or a connecting route in the side panel. The map tracks visited stops and unopened summit caches. Cyan edges mark trails where sprinting is 25% faster.
+
+Approach a hovering blue beacon on foot or land at a new stop to gain a lightning charge. Your next successful attack adds 32 base damage and arcs to up to two visible enemies within 12 m of the target. Charges stack for the current region. Drones and item effects leave them available for your attacks.
+
 Each region spans about 302 m on a side (91,260 m²). Climb on foot or use the 24 cyan launch pads to follow the outer ridges or cross the center. Each route has a return pad. You can fire in flight. Each of the three golden summit caches offers a free item and summons two elites when opened.
 
 Defeat both marked elites from the same cache before changing regions to earn an extra upgrade. Press V, tap Upgrade, or choose it from Pause. Pick one of three items or decide later. Earned choices carry across regions for the rest of that run.

@@ -183,7 +183,7 @@ function pierce(r, muzzle, point, col, damage, width) {
         rel.addScaledVector(line, -along).length() < width + (e.boss ? 2 : 0))
     ) {
       sparks(r, e.p.clone(), col, 1.1)
-      r.hit(e, damage, 0.86)
+      r.strike(e, damage, 0.86)
     }
   }
 }
@@ -195,7 +195,7 @@ function sweep(r, a, col, damage) {
     const v = e.p.clone().sub(center)
     if (v.length() < range + (e.boss ? 2 : 0) && v.dot(a.forward) > -0.53) {
       sparks(r, e.p.clone(), col, 0.88)
-      r.hit(e, damage)
+      r.strike(e, damage)
     }
   }
 }
@@ -227,7 +227,7 @@ function release(r, a, m, j) {
               : 'round'
     tracer(r, m, end, col, rad, shape === 'round' ? 0.125 : 0.195, bend, 0, shape)
     if (e?.hp > 0) {
-      r.hit(e, damage, coef)
+      r.strike(e, damage, coef)
       if (damage >= 30) sparks(r, e.p.clone(), col, 0.51)
     }
   }
@@ -310,7 +310,7 @@ function release(r, a, m, j) {
       discharge(r, m, m.clone().add(bend), '!#ff973c', 0.72)
       tracer(r, m, end, '!#ff742c', 0.096, 0.245, bend, 0, 'shell')
       if (e) {
-        r.hit(e, 39, 0.44)
+        r.strike(e, 39, 0.44)
         sparks(r, e.p.clone(), col, 0.81)
       }
       break

@@ -291,7 +291,7 @@ export function routes(i) {
       const [east, north] = launch[u < 0 ? 0 : 1]
       from = [east, START - north]
     }
-    pads.push({ from, to: [u, v], label: names[b] })
+    pads.push({ from, to: [u, v], label: names[b], start: a, end: b })
   }
   for (let k = 0; k < 8; k++) {
     const next = (k + 1) % 8
@@ -302,8 +302,69 @@ export function routes(i) {
       connect(8, k)
     }
   }
-  return { pads, caches, supplies }
+  return { pads, caches, supplies, stops: stops.map(([x, z], id) => ({ id, x, z, name: names[id] })) }
 }
+
+// The map, ground material and running bonus share one route network.
+// Keep the network independent of which clearing contains the portal.
+const networks = []
+export function network(stage) {
+  if (networks[stage]) return networks[stage]
+  const { stops, pads } = routes(stage)
+  const paths = []
+  const field = new Float32Array((STEPS + 1) ** 2).fill(8)
+  const rocks = obstacles(stage)
+  for (const pad of pads) {
+    const { start, end } = pad
+    if (start > end) continue
+    const reverse = pads.find(p => p.start === end && p.end === start)
+    const [x, z] = pad.from, [u, v] = reverse.from
+    const length = hypot(u - x, v - z)
+    const samples = Math.ceil(length / 2)
+    const bend = [5, -6, 4, 0, -5, 3][stage] * (start % 2 ? 1 : -1)
+    const points = [stops[start]]
+    for (let j = 0; j <= samples; j++) {
+      const t = j / samples
+      const drift = bend * sin(Math.PI * t) * cos(4 * t + end)
+      points.push({ x: mix(x, u, t) + drift * (v - z) / length,
+        z: mix(z, v, t) - drift * (u - x) / length })
+    }
+    points.push(stops[end])
+    // Pick the smallest detour that clears both supports of each arch.
+    // The bends taper off at pad locations, preserving the return path.
+    for (const offset of [0, 4, -4, 8, -8, 12, -12, 16, -16, 20, -20]) {
+      const trial = points.map((p, k) => {
+        if (k <= 1 || k >= points.length - 2) return p
+        const f = (k - 1) / samples
+        const shift = offset * sin(Math.PI * f)
+        return { x: p.x + shift * (v - z) / length, z: p.z - shift * (u - x) / length }
+      })
+      if (trial.every(p => rocks.every(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 > (o.radius + 3.2) ** 2))) {
+        points.splice(0, points.length, ...trial)
+        break
+      }
+    }
+    paths.push({ start, end, points })
+    // Rasterize only the band surrounding each segment, once per biome.
+    for (let j = 1; j < points.length; j++) {
+      const a = points[j - 1], b = points[j]
+      const dx = b.x - a.x, dz = b.z - a.z
+      const len2 = max(0.0001, dx * dx + dz * dz)
+      const low = (a, b) => Math.floor((min(a, b) + HALF - 6) / CELL)
+      const high = (a, b) => Math.ceil((max(a, b) + HALF + 6) / CELL)
+      for (let row = low(a.z, b.z); row <= high(a.z, b.z); row++) {
+        for (let col = low(a.x, b.x); col <= high(a.x, b.x); col++) {
+          const px = col * CELL - HALF - a.x, pz = row * CELL - HALF - a.z
+          const t = max(0, min(1, (px * dx + pz * dz) / len2))
+          const k = row * (STEPS + 1) + col
+          field[k] = min(field[k], hypot(px - t * dx, pz - t * dz))
+        }
+      }
+    }
+  }
+  return (networks[stage] = { stops, paths, field })
+}
+export const trailDistance = (x, z, stage) => sample(network(stage).field, x, z)
 
 const impacts = [
   [0, 0, 51, 21],
@@ -495,7 +556,9 @@ export function elevations(i) {
 
 // Sample the same two triangles as PlaneGeometry after its -90 degree X rotation.
 export function height(x, z, i) {
-  const data = elevations(i)
+  return sample(elevations(i), x, z)
+}
+function sample(data, x, z) {
   const u = min(STEPS, max(0, (x + HALF) / CELL)),
     v = min(STEPS, max(0, (z + HALF) / CELL))
   const col = min(STEPS - 1, Math.floor(u)),

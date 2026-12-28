@@ -247,14 +247,14 @@ export function floorMaterial(stage, tick) {
     shader.uniforms.biome = { value: stage }
     shader.uniforms.season = tick
     shader.vertexShader =
-      'varying vec3 terrain; varying float upness;\n' +
+      'attribute float trail; varying float road; varying vec3 terrain; varying float upness;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nterrain=position;upness=abs(normal.y);',
+        '#include <begin_vertex>\nterrain=position;upness=abs(normal.y);road=trail;',
       )
     shader.fragmentShader =
       noise +
-      'varying vec3 terrain;varying float upness;uniform float biome,season;\n' +
+      'varying float road; varying vec3 terrain;varying float upness;uniform float biome,season;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -382,6 +382,19 @@ export function floorMaterial(stage, tick) {
        diffuseColor.rgb*=1.+closeup*step(.73,hash21(floor(q*1.3)))*(.24*exp(-27.*abs(pit))-.26*(1.-smoothstep(-.14,.01,pit)));
      }
    }
+ }
+ if(road<4.2){
+   float grit=wash(q*2.3);
+   float edge=road+(grit-.5)*(biome==3.?0.:.58);
+   float wear=1.-smoothstep(2.35,3.55,edge);
+   vec3 track=biome==0.?vec3(.55,.32,.12):biome==1.?vec3(.56,.153,.039):
+     biome==2.?vec3(.07,.38,.62):biome==3.?vec3(.045,.062,.10):
+     biome==4.?vec3(.22,.075,.32):vec3(.14,.19,.30);
+   float rut=1.-smoothstep(.07,.25,abs(road-1.04));
+   float tile=biome==3.?smoothstep(.01,.045,min(abs(fract(q.x*.48)-.5),abs(fract(q.y*.48)-.5))):1.;
+   diffuseColor.rgb=mix(diffuseColor.rgb,track*(.65+.59*grit-.19*rut)*(.51+.49*tile),.79*wear);
+   float trim=(1.-smoothstep(.027,.14,abs(road-2.6)))*(.6+.4*sin(q.x*.4+q.y*.4-season*2.));
+   glow+=vec3(.16,.94,1.)*trim;
  }
  float border=${LIMIT.toFixed(5)}-max(abs(q.x),abs(q.y));
  float perimeter=(1.-smoothstep(.025,.13,abs(border)))*.85+

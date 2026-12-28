@@ -1,4 +1,4 @@
-import { height, HALF, STEPS, LIMIT, rimDistance, elevations } from './terrain.js'
+import { height, HALF, STEPS, LIMIT, rimDistance, elevations, network } from './terrain.js'
 export { height }
 import { landmarks } from './scenery.js'
 import { horizon, floorMaterial, skyMaterial } from './vista.js'
@@ -212,6 +212,7 @@ export function landscape(scene, i) {
     colors.push(...c.toArray())
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setAttribute('trail', new T.BufferAttribute(network(i).field, 1))
   geo.computeVertexNormals()
   geo.userData.baked = true
   let floorMat = floorMaterial(i, tick)
