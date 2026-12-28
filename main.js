@@ -448,6 +448,9 @@ $('sound').innerHTML = icon(sound ? 'sound' : 'mute')
 function mapScreen() {
   chart(run, popup, lock, pause)
 }
+$('open-map').onclick = () => {
+  if (run && !run.done && !modal) mapScreen()
+}
 function pause() {
   if (!run || run.done) return
   popup('Paused', run.inventory(), [

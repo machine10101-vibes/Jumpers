@@ -1,5 +1,5 @@
 import { baseDistance, defaultPitch, defaults, cameraDistance, look } from './controls.js'
-import { LIMIT, START, gateSite, clearPath, obstacles } from './terrain.js'
+import { LIMIT, START, gateSite, clearPath, obstacles, network, trailDistance } from './terrain.js'
 import {
   animatePads,
   buildRoutes,
@@ -90,6 +90,12 @@ export class Run {
     this.scene = new T.Scene()
     landscape(this.scene, this.stage)
     this.obstacles = obstacles(this.stage)
+    this.network = network(this.stage)
+    this.mapRelief = null
+    this.visited = new Set([0])
+    this.surges = 0
+    this.surgeAt = -1
+    this.trailSprint = false
     this.burstLight = new T.PointLight('#ffffff', 0, 8, 1.65)
     this.scene.add(this.burstLight)
     this.model = pilot(this.id, this.alt)
@@ -555,7 +561,43 @@ export class Run {
       })
     }
   }
-  hit(e, base, coeff = 1, seen = new Set(), source = this.p) {
+  visitStop() {
+    if (this.flight || this.air > 0.25) return
+    const stop = this.network.stops.find(s => !this.visited.has(s.id) && dist(this.p, s) <= 13)
+    if (!stop) return
+    this.visited.add(stop.id)
+    this.surges++
+    const beacon = this.beacons.find(b => b.stop === stop)
+    tracer(this, beacon.model.position, this.p.clone().add(V(0, 1.2, 0)), '!#6cefff', 0.086, 0.35,
+      V(0, 1.8, 0), 0.13, 'star')
+    this.say(stop.name + ' · Lightning charged')
+    this.tone(445, 0.27, 0.05, 'triangle', 1300)
+    shock(this, this.p, 4.8, '!#66eaff')
+  }
+  // Spend one charge per weapon release, including multi-target attacks.
+  // Drones and item triggers call hit directly and cannot consume a charge.
+  strike(e, base, coeff = 1, source = this.p) {
+    if (!e || e.hp <= 0) return
+    if (!this.surges || this.cast?.surged || this.t === this.surgeAt)
+      return this.hit(e, base, coeff, new Set(), source)
+    this.surges--
+    this.surgeAt = this.t
+    if (this.cast) this.cast.surged = true
+    const origin = e.p.clone().add(V(0, 10, 0))
+    this.tone(930, 0.22, 0.044, 'sawtooth', 74)
+    const targets = this.visibleTargets(e.p, 12).filter(t => t !== e).slice(0, 2)
+    this.arcStrike(origin, e, base + 32, coeff, source)
+    for (const enemy of targets) {
+      if (enemy.hp > 0) this.arcStrike(e.p, enemy, 32, 0, e.p)
+    }
+  }
+  arcStrike(from, enemy, base, coeff, source) {
+    tracer(this, from, enemy.p, '!#1443dd', 0.075, 0.31, V(), 0.46, 'lightning')
+    tracer(this, from, enemy.p, '!#036fc0', 0.032, 0.21, V(0.52, 0.65, 0.1), 0.22, 'lightning')
+    shockwave(this, enemy.p, '#4cdfff', enemy.boss ? 4.7 : 2.1)
+    this.hit(enemy, base, coeff, new Set(), source, true)
+  }
+  hit(e, base, coeff = 1, seen = new Set(), source = this.p, electric = false) {
     if (!e || e.hp <= 0) return
     let crit =
       rand() < 0.05 + 0.1 * this.inv[2] ||
@@ -574,7 +616,7 @@ export class Run {
     }
     impact(this, e, dmg, crit, source)
     // Group a short burst per target, keeping critical rolls separate.
-    const previous = this.numbers.find((n) => n.enemy === e && n.crit === crit && this.t - n.start < 0.27)
+    const previous = this.numbers.find((n) => n.enemy === e && n.crit === crit && n.electric === electric && this.t - n.start < 0.27)
     if (previous) {
       previous.dmg += dmg
       previous.hits++
@@ -584,7 +626,7 @@ export class Run {
       this.numbers.push({
         lane: (crit ? -1 : 1) * (e.hitCount % 2 ? 1 : 1.5),
         p: e.p.clone().add(V(0, e.boss ? 2 : 0.73, 0)),
-        enemy: e, start: this.t, hits: 1, dmg, crit, life: 0.72,
+        enemy: e, start: this.t, hits: 1, dmg, crit, electric, life: 0.72,
       })
     }
     if (e.hp <= 0) {
@@ -724,7 +766,7 @@ export class Run {
     shock(this, center, radius, mine ? '!#ff9945' : plasma[this.id], this.id === 8 && !mine)
     for (let e of this.live)
       if (dist(center, e.p) <= radius) {
-        this.hit(e, base, 0.55, new Set(), center)
+        this.strike(e, base, 0.55, center)
         e.stun = e.boss ? 0 : Math.max(e.stun, stun)
       }
   }
@@ -1064,6 +1106,9 @@ export class Run {
     if (!this.air) this.jumpUntil = -1
     let speed =
       this.k.speed * (1 + 0.12 * this.inv[7]) * (sprint ? 1.51 : 1) * (this.slow > 0 ? 0.54 : 1)
+    this.trailSprint = !!sprint && move.lengthSq() > 0 && !this.flight && !this.air &&
+      this.dash <= 0 && trailDistance(this.p.x, this.p.z, this.stage) <= 2.6
+    if (this.trailSprint) speed *= 1.25
     this.guard.visible = this.id === 7 && this.dash > 0
     if (!this.flight && !this.air && jumping) {
       const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
@@ -1111,7 +1156,7 @@ export class Run {
             contact.y = this.p.y + 1.22
             sparks(this, contact, plasma[3], 1.15, travel)
             arc(this, contact, plasma[3], 1.85, this.yaw, 0.11, 2.6, 0.16)
-            this.hit(e, 125)
+            this.strike(e, 125)
           }
     } else this.p.addScaledVector(move, speed * dt)
     this.p.x = clamp(this.p.x)
@@ -1218,6 +1263,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    this.visitStop()
     updateStations(this)
     animatePads(this)
     tintPilot(this)

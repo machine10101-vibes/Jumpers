@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { LIMIT, START, clearings, gateSite, height, routes, clearPath } from './terrain.js'
+import { LIMIT, START, clearings, gateSite, height, routes, clearPath, network, trailDistance, obstacles } from './terrain.js'
 // Exercise actual game logic with rendering, sound and input surfaces stubbed.
 const noop = () => {}
 const context = new Proxy(
@@ -685,6 +685,76 @@ test('the launch network in every region connects nine stops with return trips',
       }
     assert.equal(seen.size, stops.size)
   }
+})
+
+test('all 72 trails follow pad pairs and leave clearance around solid scenery', () => {
+  for (let i = 0; i < 6; i++) {
+    const { stops, paths } = network(i)
+    assert.equal(paths.length, 12)
+    const rocks = obstacles(i)
+    for (const { start, end, points } of paths) {
+      assert.equal(points[0], stops[start])
+      assert.equal(points.at(-1), stops[end])
+      for (let j = 1; j < points.length; j++) {
+        const a = points[j - 1], b = points[j]
+        for (let k = 0; k <= 10; k++) {
+          const x = a.x + (b.x - a.x) * k / 10
+          const z = a.z + (b.z - a.z) * k / 10
+          assert.ok(trailDistance(x, z, i) < 1, 'continuous running surface')
+          assert.ok(rocks.every(o => Math.hypot(x - o.x, z - o.z) > o.radius + 2.6))
+        }
+      }
+    }
+  }
+})
+
+test('trail sprint and discoveries work on foot and reset on region change', () => {
+  const r = game()
+  const p = r.network.paths[0].points[5]
+  r.p.set(p.x, r.ground(p.x, p.z), p.z)
+  r.press('KeyW')
+  r.press('KeyF')
+  r.move(0.02)
+  assert.ok(r.trailSprint)
+  assert.ok(Math.abs(p.z - r.p.z - r.k.speed * 1.51 * 1.25 * 0.02) < 1e-6)
+  r.keys.clear()
+  const site = r.network.stops[1]
+  r.p.set(site.x, r.ground(site.x, site.z), site.z)
+  r.air = 4
+  r.visitStop()
+  assert.equal(r.surges, 0)
+  r.air = 0
+  r.step(0.02)
+  r.step(0.02)
+  assert.equal(r.surges, 1)
+  assert.equal(r.beacons[0].model.visible, false)
+  r.stage++
+  r.enter()
+  assert.equal(r.visited.size, 1)
+  assert.equal(r.surges, 0)
+})
+
+test('lightning applies once per attack, skips drones and targets the closest two neighbors', () => {
+  const r = game()
+  const e = dummy(r, 0, 5)
+  const near = [2, 3, 4, 16].map(x => r.spawn(0, x, e.p.z))
+  r.surges = 2
+  r.inv[2] = 10
+  r.hit(e, 10, 0.45, new Set(), r.p.clone())
+  assert.equal(r.surges, 2)
+  r.cast = {}
+  const before = e.hp
+  r.strike(e, 20)
+  assert.equal(before - e.hp, 104)
+  assert.equal(r.surges, 1)
+  assert.deepEqual(near.map(x => x.hp < x.max), [true, true, false, false])
+  assert.equal(r.numbers.filter(n => n.electric).length, 3)
+  r.t += 0.12
+  r.strike(e, 20)
+  assert.equal(r.surges, 1)
+  r.cast = {}
+  r.strike(e, 20)
+  assert.equal(r.surges, 0)
 })
 
 test('all 144 launches clear the ground, and all summit caches reward exactly once per region', () => {

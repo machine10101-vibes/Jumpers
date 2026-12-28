@@ -73,6 +73,22 @@ function cacheModel() {
 
 export function buildRoutes(r) {
   r.flight = null
+  const beacon = group()
+  rock(beacon, '!#eaffff', 0, 0, 0, 0.28, 0.94, 0.28)
+  hoop(beacon, blue, 0, 0, 0, 1.1, 0.031, 0, 0, 0.7)
+  for (const sign of sides) {
+    hoop(beacon, '#162e50', 0, 0, 0, 1.28, 0.045, 0, sign * 0.58)
+    rock(beacon, blue, sign * 0.64, 0, 0, 0.16, 0.51, 0.16, 0, 0, -sign * 0.38)
+    rod(beacon, blue, V(0, sign * 1.26, 0), V(0, sign * 1.95, 0), 0.075, 0.03)
+  }
+  bake(beacon)
+  r.beacons = r.network.stops.slice(1).map(stop => {
+    const model = beacon.clone()
+    const y = r.ground(stop.x, stop.z) + 2.7
+    model.position.set(stop.x, y, stop.z)
+    r.scene.add(model)
+    return { stop, model, y }
+  })
   const { pads, caches, supplies } = routes(r.stage)
   r.pads = pads.map(({ from: [x, z], to: [u, v], label }) => {
     const pad = r.add('Launch', x, z, padModel())
@@ -145,6 +161,12 @@ export function fly(r, dt) {
 }
 
 export function animatePads(r) {
+  for (const { stop, model, y } of r.beacons) {
+    model.visible = !r.visited.has(stop.id) && model.position.distanceToSquared(r.p) < 110 ** 2
+    if (!model.visible) continue
+    model.position.y = y + 0.31 * Math.sin(r.t * 2.6 + stop.id)
+    model.rotation.y = r.t * 1.58 + stop.id
+  }
   for (const pad of r.pads) {
     if (!pad.model.visible) continue
     const arrows = pad.model.userData.arrows

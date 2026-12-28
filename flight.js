@@ -4,15 +4,23 @@ import { glow } from './world.js'
 
 // Hitscan weapons leave the full path on the contact frame. A hot pulse
 // runs down that path while the wake cools, without adding travel latency.
-const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5 }
+const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5, lightning: 6 }
 const strip = new T.PlaneGeometry(1, 1, 112, 1)
 const vertexShader = `
   uniform vec3 start, end, bend;
   uniform float width, age, noise;
+  uniform int profile;
   varying vec2 v;
   varying float depth;
   vec3 path(float u){
     float k=4.*u*(1.-u);
+    if(profile==6){
+      // Pin both endpoints. Keep the larger bends in place as the forks flicker.
+      float t=u*14.;
+      vec3 a=vec3(1.83,4.79,2.19);
+      vec3 arc=mix(sin(floor(t)*a),sin((floor(t)+1.)*a),fract(t));
+      return mix(start,end,u)+k*(bend+noise*(arc+.15*sin(80.*u+age*14.+a)));
+    }
     vec3 jitter=noise*vec3(sin(u*124.),cos(u*67.+age*6.),sin(82.*u));
     return mix(start,end,u)+k*(bend+jitter);
   }
@@ -41,6 +49,14 @@ const fragmentShader = `
     float flow=sin(26.*u-14.*age)*.27;
     float braid=1.-smoothstep(.0,.09,abs(v.y-flow));
     float halo=pow(max(0.,1.-d),2.);
+    if(profile==6){
+      float line=1.-smoothstep(.05,.23,d);
+      vec3 color=mix(tint,vec3(.7,1.,1.),line*(.64+.36*pulse));
+      float alpha=(line+.54*halo)*smoothstep(.6,2.2,depth)*(1.-age*age);
+      gl_FragColor=vec4(color,min(1.,alpha));
+      #include <colorspace_fragment>
+      return;
+    }
     // The streak remains visible on frame one even when the head is
     // foreshortened or a close-range shot crosses in a single frame.
     float body=0.;
@@ -86,7 +102,7 @@ export function tracer(r, a, b, color, width, life, bend = V(), noise = 0, profi
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    blending: T.AdditiveBlending,
+    blending: profile === 'lightning' ? T.NormalBlending : T.AdditiveBlending,
     vertexShader,
     fragmentShader,
   })

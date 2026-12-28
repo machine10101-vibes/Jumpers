@@ -65,6 +65,7 @@ export function draw(r) {
       Math.round((stats.pressure % 1) * 49) +
       '%"></em></div>',
   )
+  html('open-map', (r.touch ? 'Map' : '[ M ] Map') + '<span>' + r.visited.size + ' / 9</span>')
   let tasks = moon
     ? ['Defeat the Regent']
     : r.charged
@@ -92,7 +93,9 @@ export function draw(r) {
             '</div>',
         )
         .join('') +
-      (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : ''),
+      (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : '') +
+      (r.surges ? '<div class="surge">' + icon('bolt') + 'Lightning ×' + r.surges + '</div>' : '') +
+      (r.trailSprint ? '<div class="surge">Trail sprint +25%</div>' : ''),
   )
   $('reward').hidden = !r.rewards.length || r.done
   if (r.rewards.length) html('reward', (r.touch ? '' : '[ V ] ') + 'Upgrade ×' + r.rewards.length)
@@ -255,9 +258,12 @@ export function draw(r) {
       c.globalAlpha = Math.min(1, n.life * 3)
       const pop = Math.max(0, (n.life - 0.53) / 0.19)
       const drift = n.lane * (22 + 34 * Math.sqrt(1 - n.life / 0.72))
-      const label = (n.crit ? 'CRIT ' : '') + n.dmg + (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
-      text(q[0] + drift * s, q[1] - ((n.crit ? 39 : 17)+7*Math.sin(pop*Math.PI)) * s, label,
-        n.crit ? '#ffdd55' : 'white', (n.crit ? 22 : 18) * (1 + 0.32 * pop ** 2))
+      const label = (n.electric ? 'ϟ ' : '') + (n.crit ? 'CRIT ' : '') + n.dmg +
+        (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
+      const lift = n.electric ? 62 : n.crit ? 39 : 17
+      text(q[0] + drift * s, q[1] - (lift + 7 * Math.sin(pop * Math.PI)) * s, label,
+        n.electric ? '#7dfaff' : n.crit ? '#ffdd55' : 'white',
+        (n.crit || n.electric ? 22 : 18) * (1 + 0.32 * pop ** 2))
       c.globalAlpha = 1
     }
   }
