@@ -1,3 +1,4 @@
+import { profiles, settingKey } from './profile.js'
 import {
   defaultPitch,
   defaults,
@@ -78,8 +79,8 @@ const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, fals
 const presets = ['High', 'Ultra', 'Adaptive']
 let preset = 0
 try {
-  preset = Math.max(0, presets.indexOf(localStorage.getItem('jumpers.graphics')))
-  const saved = JSON.parse(localStorage.getItem('jumpers.preferences'))
+  preset = Math.max(0, presets.indexOf(localStorage.getItem(settingKey('graphics'))))
+  const saved = JSON.parse(localStorage.getItem(settingKey('preferences')))
   if (saved) {
     if (Number.isInteger(saved.id) && kits[saved.id]) config.id = saved.id
     if (Number.isInteger(saved.equip) && gear[saved.equip]) config.equip = saved.equip
@@ -91,7 +92,7 @@ try {
 function remember() {
   const { id, equip, alt, shake } = config
   try {
-    localStorage.setItem('jumpers.preferences', JSON.stringify({ id, equip, alt, shake, sound }))
+    localStorage.setItem(settingKey('preferences'), JSON.stringify({ id, equip, alt, shake, sound }))
   } catch {}
 }
 const qualityName = () => 'Graphics · ' + presets[preset]
@@ -99,7 +100,7 @@ $('graphics').textContent = qualityName()
 function cycleQuality() {
   preset = (preset + 1) % presets.length
   try {
-    localStorage.setItem('jumpers.graphics', presets[preset])
+    localStorage.setItem(settingKey('graphics'), presets[preset])
   } catch {}
   $('graphics').textContent = qualityName()
   quality = 1
@@ -567,6 +568,7 @@ canvas.addEventListener(
 )
 
 window.addEventListener('keydown', (e) => {
+  if (login.open) return
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
   if (guide.open) {
     guide.key(e.key)
@@ -735,7 +737,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
 function loop(now) {
   let dt = Math.min(0.065, (now - last) / 1000)
   last = now
-  if (!modal) {
+  if (!modal && !login.open) {
     time += dt
     // Only scale the WebGL buffer. Overlay and text stay at display resolution.
     if (run && preset === 2) {
@@ -764,6 +766,7 @@ function loop(now) {
   }
   requestAnimationFrame(loop)
 }
+const login = profiles($('pilotLogin'), () => location.reload())
 portraits()
 lobby()
 requestAnimationFrame(loop)

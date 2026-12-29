@@ -2177,3 +2177,5 @@ article h2,#mission strong,#hud b,#lobby h2 {letter-spacing:.025em}
 article input[type=range] {accent-color:#74ebff}
 article button:hover:not(:disabled),button:focus-visible {outline:2px solid #a7f7ff;outline-offset:-2px}
 button:disabled {opacity:.62}
+#pilotLogin{max-width:10em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ffd3a3}
+@media(max-aspect-ratio:11/10){#pilotLogin{max-width:6em;font-size:clamp(10px,2.35vw,16px);padding:.45em}.line{margin:0}}

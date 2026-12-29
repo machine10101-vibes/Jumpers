@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Jumpers</title>
+    <style>
+      /*LOGIN_STYLE*/
+    </style>
+  </head>
+  <body>
+    <div id="bootStage"></div>
+    <main>
+      <svg viewBox="0 0 48 45">
+        <path d="M0 24 24 1l24 23-24-10zM5 36l19-17 19 17-19-7zM17 42l7-9 7 9z" />
+      </svg>
+      <h1>JUMPERS</h1>
+      <div class="meter"></div>
+      <p id="state" role="status">Checking for game updates…</p>
+      <button id="open" hidden>Open downloads</button><button id="continue" hidden>Continue</button>
+    </main>
+    <script>
+      /*LOGIN_JS*/
+    </script>
+    <script>
+      const android = location.hostname === 'appassets.androidplatform.net'
+      const firstFrame = performance.now()
+      const GAME = __PAYLOAD__,
+        BASE = __VERSION__,
+        KEY = __PUBKEY__,
+        ROOT = 'https://machine10101-vibes.github.io/Jumpers/download/'
+      const CACHE = 'jumpers.verified.v1',
+        HOST = 2
+      const bytes = (s) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0))
+      const state = document.getElementById('state')
+      async function verify(entry) {
+        if (
+          !entry ||
+          !Number.isSafeInteger(entry.build) ||
+          entry.build < BASE ||
+          !Number.isSafeInteger(entry.shell) ||
+          typeof entry.html !== 'string' ||
+          entry.html.length > 4000000
+        )
+          return false
+        const key = await crypto.subtle.importKey(
+          'spki',
+          bytes(KEY),
+          { name: 'RSA-PSS', hash: 'SHA-256' },
+          false,
+          ['verify'],
+        )
+        return crypto.subtle.verify(
+          { name: 'RSA-PSS', saltLength: 32 },
+          key,
+          bytes(entry.signature),
+          new TextEncoder().encode(entry.build + '\n' + entry.shell + '\n' + entry.html),
+        )
+      }
+      async function check() {
+        let current = { build: BASE, shell: HOST, html: GAME }
+        try {
+          const saved = JSON.parse(localStorage.getItem(CACHE))
+          if (await verify(saved)) current = saved
+        } catch {}
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 8000)
+        try {
+          const response = await fetch(ROOT + 'release.json', {
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+            signal: controller.signal,
+          })
+          if (!response.ok) throw Error()
+          const release = await response.json()
+          if (release.build > current.build && Number.isSafeInteger(release.build)) {
+            state.textContent = 'Downloading the latest game…'
+            const payload = await fetch(ROOT + 'build-' + release.build + '.html', {
+              cache: 'no-store',
+              credentials: 'omit',
+              redirect: 'error',
+              signal: controller.signal,
+            })
+            if (!payload.ok) throw Error()
+            const next = {
+              build: release.build,
+              shell: release.shell,
+              signature: release.signature,
+              html: await payload.text(),
+            }
+            if (!(await verify(next))) throw Error()
+            current = next
+            try {
+              localStorage.setItem(CACHE, JSON.stringify(next))
+            } catch {}
+          }
+        } catch {
+        } finally {
+          clearTimeout(timer)
+        }
+        function play() {
+          window.JumpersEntry.openGame(android, () => {
+            document.body.classList.remove('signIn')
+            state.textContent = 'Preparing the hangar…'
+            requestAnimationFrame(() => requestAnimationFrame(start))
+          })
+        }
+        function start() {
+          document.open()
+          document.write(current.html)
+          document.close()
+        }
+        state.textContent = 'Loading Jumpers…'
+        if (android)
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.max(0, 1600 - (performance.now() - firstFrame))),
+          )
+        if (current.shell > HOST) {
+          state.textContent = 'A new launcher is available. Install it to update the app itself.'
+          const open = document.getElementById('open'),
+            resume = document.getElementById('continue')
+          open.hidden = resume.hidden = false
+          open.onclick = () => (location.href = ROOT)
+          resume.onclick = () => {
+            open.hidden = resume.hidden = true
+            play()
+          }
+        } else play()
+      }
+      check()
+    </script>
+  </body>
+</html>
