@@ -2,7 +2,7 @@ import { clearPath } from './terrain.js'
 import { tau } from './models.js'
 import { regions } from './world.js'
 import { lords } from './foes.js'
-import { items, tierNames, gear, enraged, rageThreshold } from './rules.js'
+import { items, tierNames, gear, enraged, rageThreshold, exposureTime } from './rules.js'
 import { icon } from './icons.js'
 export const clock = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)].map((x) => String(x).padStart(2, '0')).join(':')
@@ -95,6 +95,7 @@ export function draw(r) {
         .join('') +
       (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : '') +
       (r.surges ? '<div class="surge">' + icon('bolt') + 'Lightning ×' + r.surges + '</div>' : '') +
+      (r.boost > 0 ? '<div class="surge">Overclock · ' + Math.ceil(r.boost) + 's</div>' : '') +
       (r.trailSprint ? '<div class="surge">Trail sprint +25%</div>' : ''),
   )
   $('reward').hidden = !r.rewards.length || r.done
@@ -109,7 +110,9 @@ export function draw(r) {
       ({ rail: 'Rail', slam: 'Slam', bite: 'Bite', mortar: 'Mortar' })[threat.kind] +
       ' · ' + (Math.ceil(threat.seconds * 10) / 10).toFixed(1) + 's')
   } else if (r.flash > 0) status = state('danger', '−' + r.lastLoss + ' HP', 'Hit taken')
-  else if (t - r.lastPerfect < 1.2) status = state('ready', 'Perfect evade', '30% utility cooldown refunded')
+  else if (r.counterUntil > t) status = state('ready', 'Counter +40%',
+    'Hit within ' + (Math.ceil((r.counterUntil - t) * 10) / 10).toFixed(1) + 's')
+  else if (t - r.lastPerfect < 1.2) status = state('ready', 'Perfect evade', '30% cooldown refunded')
   else if (r.streak) status = state('momentum', r.streak + '× momentum',
     (5 - r.streak % 5) + ' to bounty · ' + Math.ceil(r.streakTimer) + 's')
   else if (r.cast && !r.cast.released && r.cast.i !== 0)
@@ -118,6 +121,12 @@ export function draw(r) {
   $('boss').hidden = !boss || boss.hp <= 0
   if (boss && boss.hp > 0) {
     $('boss').style.setProperty?.('--rage', rageThreshold * 100 + '%')
+    const exposed = boss.stun > 0
+    const resist = boss.resistUntil - t
+    const fill = exposed ? boss.stun / exposureTime : resist > 0 ? resist / 6 : boss.stagger
+    const label = exposed ? 'Exposed +25% · ' + boss.stun.toFixed(1) + 's'
+      : resist > 0 ? 'Stagger immune · ' + Math.ceil(resist) + 's'
+      : 'Stagger · ' + Math.floor(boss.stagger * 100) + '%'
     const trail = boss.damageTrail
     const lost = trail ? (trail.hp - boss.hp) * Math.max(0, 1 - (t - trail.t) / 0.44) : 0
     html(
@@ -129,8 +138,9 @@ export function draw(r) {
         (boss.cue
           ? { rail: 'RAIL BEAM', fan: 'VOLLEY', slam: 'GROUND BREAK' }[boss.cue.kind] +
             (boss.cue.locked ? '  ·  LOCKED' : '  ·  AIMING')
-          : regions[stage][0]) +
-        '</small>',
+          : label) +
+        '</small><div class="stagger ' + (exposed ? 'exposed' : resist > 0 ? 'resist' : '') +
+        '"><div style="width:' + Math.round(100 * fill) + '%"></div></div>',
     )
   }
   html(

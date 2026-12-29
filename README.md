@@ -14,6 +14,14 @@ npm start
 
 Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `npm run build` and open `dist/index.html` directly in a browser. The root HTML is the build template. Rebuild after editing source files.
 
+## Field tactics
+
+- Striker, Vesper and Orbit dash in the direction held on the stick or keyboard when you press utility. With no movement input, they dash forward. You can turn to aim during the dash.
+- A perfect evade or block grants a four-second counter window. The next attack that connects gains 40% base damage across its entire sequence. Misses, ongoing volleys, drones and item effects leave the counter available.
+- Hit guardians during windup to build stagger 60% faster. Filling the blue bar cancels a pending attack and exposes the guardian for 2.4 seconds. Direct hits deal 25% extra damage during exposure. Guardians resist further stagger for six seconds after recovery.
+- Visit four new stops in a region to bank an upgrade. Finding all eight beyond the arrival point awards another. Choose from three items with V or Upgrade. Unclaimed choices travel through gates.
+- At drone stations, choose a gunner that prioritizes your visible target within 29 m or a medic that heals 6 HP per pulse. Repair cells stay ready at full health.
+
 ## Controls
 
 | Action | Desktop | Touch |
@@ -52,13 +60,13 @@ Every region has five ground hunters, five flying shooters, five heavy artillery
 
 ## Field guide
 
-- **Striker** uses twin pistols, a piercing shot, a dash and eight guided rockets.
+- **Striker** uses twin pistols, a piercing shot, a directional dash and eight guided rockets.
 - **Kestrel** tracks targets in a broad cone, splits shots, vaults and showers an area with arrows.
 - **Wraith** gets critical hits from stealth or behind a foe. Execution resets on a kill.
 - **Foundry** switches between a rotor cannon and explosive shells with independent equipment slots. Bulldoze and Shock Piston clear space.
 - **Lancer** links two spear cuts to a piercing wave. Jet Vault clears incoming strikes and Maelstrom ends in a slam.
 - **Comet** fires explosive shells, lays a line of blasts, uses recoil to escape and pulses a rail beam.
-- **Vesper** flings twin crescents every fourth attack. Move while dashing to choose the escape direction. Nightfall cuts six times.
+- **Vesper** flings twin crescents every fourth attack. Choose the escape direction as you dash. Nightfall cuts six times.
 - **Bastion** follows two hammer swings with a shockwave. Raise the shield to block damage for two seconds or break the ground in front of you.
 - **Orbit** pairs two star bolts with a gravity well, healing blink and delayed implosion.
 

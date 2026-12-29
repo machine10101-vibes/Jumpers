@@ -65,7 +65,8 @@ export function chart(r, popup, resume, back) {
       .map(([key, label]) => `<span style="--key:${colors[key]}">${label}</span>`)
       .join('')}</div>
     <p>Tap a stop to inspect its routes. Sprint on marked trails for +25% speed.
-    Each new stop charges one lightning strike.</p></aside>
+    New stops charge lightning. ${r.visited.size === stops.length ? 'Both upgrades earned.' :
+      'Next upgrade at ' + (r.visited.size < 5 ? 5 : 9) + ' stops.'}</p></aside>
     </div>`,
     [
       ['Resume', resume, true],

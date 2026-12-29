@@ -1250,6 +1250,24 @@ header button,
   border-left: 2px solid #ffdd84;
 }
 #boss i span { z-index: 1; text-shadow: 0 1px 3px #000; }
+#boss:has(.stagger) {
+  background: linear-gradient(90deg, transparent, #0a1228df 30% 70%, transparent);
+}
+#boss:has(.stagger) small {
+  font-size: max(11px, 1rem);
+  line-height: 1.2;
+}
+.touch #combat-state :is(b, span) { font-size: max(11px, 1rem); }
+#boss .stagger {
+  width: 100%;
+  height: max(3px, 0.32rem);
+  margin-top: 0.26rem;
+  background: #0c0a20c9;
+  color: #68deff;
+}
+#boss .stagger div { height: 100%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+#boss .resist { color: #a79db8; }
+#boss .exposed, #boss:has(.exposed) small { color: #78ffd3; }
 #boss .phase { color: #ffcf72; }
 #vitals i.critical u { background: #ec493d; }
 #vitals i.critical { outline: 1px solid #ff8f68; }

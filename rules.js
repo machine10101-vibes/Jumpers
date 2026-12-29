@@ -8,7 +8,7 @@ export const kits = [
     skills: [
       ['Twin sparks', 'Alternate pistols at high speed.', 'bolt', 0.131],
       ['Breach round', 'Pierce a line of targets.', 'shot', 3.5],
-      ['Thruster dash', 'Burst forward through attacks.', 'dash', 4],
+      ['Thruster dash', 'Dash in your move direction or forward at rest.', 'dash', 4],
       ['Skyfall', 'Launch eight seeking rockets.', 'storm', 10],
     ],
   },
@@ -112,7 +112,7 @@ export const kits = [
     skills: [
       ['Binary star', 'Fire a pair of staggered bolts.', 'orbit', 0.43],
       ['Gravity well', 'Pull nearby foes to the impact point.', 'cross', 5],
-      ['Phase shift', 'Blink away and recover 12% health.', 'wing', 6],
+      ['Phase shift', 'Blink in your move direction and heal 12% HP.', 'wing', 6],
       ['Eclipse', 'Pulse three times, then implode.', 'burst', 11],
     ],
   },
@@ -177,3 +177,5 @@ export function proc(inv, index, coeff, seen, random = Math.random) {
   seen.add(index)
   return true
 }
+
+export const exposureTime = 2.4

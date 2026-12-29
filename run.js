@@ -14,7 +14,7 @@ import { collapse, locomotion } from './motion.js'
 import * as T from 'three'
 import { V, tau, group, orb, hoop, rock, plasma, pilot, dispose, rod } from './models.js'
 import { height, landscape, shadow, station, glow, regions, shell } from './world.js'
-import { kits, gear, items, scale, route, payment, scrap, proc, enraged } from './rules.js'
+import { kits, gear, items, scale, route, payment, scrap, proc, enraged, exposureTime } from './rules.js'
 import { beast, lords } from './foes.js'
 import { encounters, attackTiming } from './roster.js'
 import { icon } from './icons.js'
@@ -27,6 +27,7 @@ const rand = Math.random,
   dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const clamp = (x) => Math.min(LIMIT, Math.max(-LIMIT, x))
 const types = ['Chest', 'Drone', 'Market', 'Shrine', 'Scrapper', 'Printer', 'Cauldron']
+const upgradeChoices = () => [ri(3), 3 + ri(3), 6 + ri(3)]
 const costs = [1, 1.6, 1.26, 1.1, 0, 0, 0]
 const fanSpacing = 0.174
 const hotkeys = ['M1', 'M2', 'ShiftLeft', 'KeyR', 'KeyQ']
@@ -43,6 +44,7 @@ export class Run {
     this.streak = 0
     this.streakTimer = 0
     this.perfectDodges = 0
+    this.counters = this.breaks = 0
     this.totalDamage = 0
     this.bestStreak = 0
     this.rewards = []
@@ -126,6 +128,7 @@ export class Run {
     this.buffer.clear()
     this.evaded = false
     this.lastPerfect = -99
+    this.counterUntil = 0
     this.lastLoss = 0
     this.cast = null
     this.combo = this.side = 0
@@ -234,7 +237,7 @@ export class Run {
     this.scene.add(model)
     let p = model.position
     p.set(x, this.ground(x, z), z)
-    let o = { type, p, model, reward: ri(9), offers: [...new Set([ri(3), 3 + ri(3), 6 + ri(3)])] }
+    let o = { type, p, model, reward: ri(9), offers: upgradeChoices() }
     this.objects.push(o)
     return o
   }
@@ -302,7 +305,8 @@ export class Run {
         ['Best chain', this.bestStreak + '×'],
         ['Evades', this.perfectDodges],
       ].map(([label, value]) => '<div><b>' + value + '</b>' + label + '</div>').join('') +
-      '</div><p>Equipment · ' +
+      '</div><p>Counters ' + this.counters + ' · Guardian breaks ' + this.breaks +
+      ' · Drones ' + this.fleet() + '</p><p>Equipment · ' +
       gear[this.activeGear][0] +
       ' — ' +
       gear[this.activeGear][1] +
@@ -325,8 +329,8 @@ export class Run {
     const offers = this.rewards[0]
     if (this.done || !offers) return
     this.popup(
-      'Summit secured',
-      '<p class="reward-note">Choose one upgrade for this run. ' +
+      'Choose an upgrade',
+      '<p class="reward-note">Keep one item for this run. ' +
         (this.rewards.length > 1 ? this.rewards.length + ' choices banked.' : 'You can decide later.') +
         '</p>',
       [
@@ -344,6 +348,10 @@ export class Run {
         ['Decide later', resume],
       ],
     )
+  }
+  fleet() {
+    const medics = this.drones.filter(d => d.healer).length
+    return (this.drones.length - medics) + ' gunner / ' + medics + ' medic'
   }
   interact() {
     let o = this.near()
@@ -444,6 +452,29 @@ export class Run {
         ],
       )
     }
+    if (kind === 'Drone') {
+      const hire = (healer) => () => {
+        if (this.done || o.used || !this.objects.includes(o) || this.gold < cost) return
+        const role = healer ? 'Medic' : 'Gunner'
+        const model = station(kind, role)
+        spend()
+        this.scene.add(model)
+        this.drones.push({ model, healer })
+        this.say(role + ' drone online')
+        this.lock()
+      }
+      const option = (glyph, role, detail) =>
+        icon(glyph) + '<span><strong>' + role + '</strong><small>' + detail + '</small></span>'
+      return this.popup(
+        'Recruit a drone · $' + cost,
+        '<p class="reward-note">Fleet · ' + this.fleet() + '<br>Drones follow you through gates.</p>',
+        [
+          [option('cross', 'Gunner', '26 base damage every 0.89s · Follows your aim within 29 m'), hire(false)],
+          [option('plus', 'Medic', 'Restore 6 HP every 0.89s while injured'), hire(true)],
+          ['Cancel', this.lock],
+        ],
+      )
+    }
     spend()
     if (kind === 'Cache') {
       this.award(o.reward)
@@ -455,12 +486,6 @@ export class Run {
         elite.trial = trial
         tracer(this, o.p.clone().add(V(0, 2, 0)), elite.p, '!#ffc447', 0.08, 0.55, V(0, 5, 0), 0, 'star')
       }
-    } else if (kind === 'Drone') {
-      let healer = this.drones.length % 2 === 1
-      let model = station(kind,healer?'Medic':'Gunner')
-      this.scene.add(model)
-      this.drones.push({ model, healer })
-      this.say(healer ? 'Medic drone online' : 'Gunner drone online')
     } else if (kind === 'Shrine') {
       this.award(ri(9), 2)
       for (let j = 0; j < 3; j++) this.spawn(ri(3), undefined, undefined, true)
@@ -538,6 +563,8 @@ export class Run {
       phase: rand() * tau,
       cd: 1 + rand(),
       stun: 0,
+      stagger: 0,
+      resistUntil: 0,
       shade: shadow(this.scene, boss ? 9 : 3),
       face: V(0, 0, 1),
       attacks: 0,
@@ -576,18 +603,55 @@ export class Run {
     tracer(this, beacon.model.position, this.p.clone().add(V(0, 1.2, 0)), '!#6cefff', 0.086, 0.35,
       V(0, 1.8, 0), 0.13, 'star')
     this.say(stop.name + ' · Lightning charged')
+    // Stop zero is already visited at deployment.
+    if ((this.visited.size - 1) % 4 === 0) {
+      this.rewards.push(upgradeChoices())
+      this.say('Explored ' + (this.visited.size - 1) + ' new stops · Upgrade available')
+    }
     this.tone(445, 0.27, 0.05, 'triangle', 1300)
     shock(this, this.p, 4.8, '!#66eaff')
   }
+  // Base weapon damage keeps gear scaling and random crits from causing stun loops.
+  pressureGuardian(e, base) {
+    if (this.t < e.resistUntil) return
+    e.stagger += base * (e.cue ? 1.6 : 1) / (380 + this.stage * 32)
+    if (e.stagger < 1) return
+    if (e.cue) {
+      this.cancelCue(e)
+      e.attacks++
+    }
+    e.stagger = 0
+    e.cd = 0.45
+    e.recoil = 0
+    e.stun = exposureTime
+    e.resistUntil = this.t + exposureTime + 6
+    this.breaks++
+    this.tone(250, 0.38, 0.08, 'triangle', 48)
+    shockwave(this, e.p, '#70ffed', 7)
+    sparks(this, e.p, '!#afffff', 1.9)
+  }
   // Spend one charge per weapon release, including multi-target attacks.
   // Drones and item triggers call hit directly and cannot consume a charge.
-  strike(e, base, coeff = 1, source = this.p) {
+  strike(e, base, coeff = 1, source = this.p, cast = this.cast) {
     if (!e || e.hp <= 0) return
-    if (!this.surges || this.cast?.surged || this.t === this.surgeAt)
+    // A miss preserves the counter. Every beat of the connecting cast benefits.
+    if (cast && !cast.counter && !cast.beforeEvade && this.counterUntil > this.t) {
+      cast.counter = true
+      this.counterUntil = 0
+      this.counters++
+      this.tone(490, 0.16, 0.04, 'triangle', 1500)
+      shockwave(this, e.p, '#84ffca', 3.4)
+    }
+    if (cast?.counter) base *= 1.4
+    if (e.boss) {
+      if (e.stun > 0) base *= 1.25
+      else this.pressureGuardian(e, base)
+    }
+    if (!this.surges || cast?.surged || this.t === this.surgeAt)
       return this.hit(e, base, coeff, new Set(), source)
     this.surges--
     this.surgeAt = this.t
-    if (this.cast) this.cast.surged = true
+    if (cast) cast.surged = true
     const origin = e.p.clone().add(V(0, 10, 0))
     this.tone(930, 0.22, 0.044, 'sawtooth', 74)
     const targets = this.visibleTargets(e.p, 12).filter(t => t !== e).slice(0, 2)
@@ -705,6 +769,8 @@ export class Run {
         this.evaded = true
         this.cd[2] = Math.max(0, this.cd[2] - this.k.skills[2][3] * 0.3)
         this.lastPerfect = this.t
+        this.counterUntil = this.t + 4
+        if (this.cast?.released) this.cast.beforeEvade = true
         this.perfectDodges++
         this.impactPulse = Math.max(this.impactPulse, 0.42)
         this.lastCrit = false
@@ -772,7 +838,7 @@ export class Run {
     for (let e of this.live)
       if (dist(center, e.p) <= radius) {
         this.strike(e, base, 0.55, center)
-        e.stun = e.boss ? 0 : Math.max(e.stun, stun)
+        if (!e.boss) e.stun = Math.max(e.stun, stun)
       }
   }
   press(key) {
@@ -781,6 +847,7 @@ export class Run {
     this.keys.add(key)
     if (key === 'Space') this.jumpUntil = this.t + 0.15
     const i = hotkeys.indexOf(key === 'ShiftRight' ? 'ShiftLeft' : key)
+    if (i === 2) this.pendingDash = this.dashVector()
     if (i !== -1)
       this.buffer.set(
         i,
@@ -805,12 +872,17 @@ export class Run {
         this.guard.visible = true
       } else {
         this.flight = null
+        this.dashDirection = this.buffer.has(2) ? this.pendingDash : this.dashVector()
         this.dash = id === 3 ? 0.45 : id === 6 ? 0.179 : 0.233
         this.immune = this.dash + 0.18
         if (id === 1 || id === 4 || id === 5) this.jump = id === 4 ? 13.5 : 10.7
         if (id === 8) this.hp = Math.min(this.max, this.hp + 0.12 * this.max)
       }
     } else if (i === 4 && equip !== 1) {
+      if (equip === 0 && this.hp >= this.max) {
+        if (this.buffer.delete(i)) this.say('Full health · Repair cell saved')
+        return false
+      }
       if (equip === 0) this.hp = Math.min(this.max, this.hp + this.max * 0.55)
       else this.boost = 8
       this.tone(380, 0.43, 0.088, 'sine', 1290)
@@ -1016,6 +1088,35 @@ export class Run {
     )
     if (f >= 1) this.releaseCue(e, c)
   }
+  spreadPack(e, dt) {
+    let x = 0, z = 0
+    for (const other of this.enemies) {
+      if (other === e || other.hp <= 0 || (other.type === 1) !== (e.type === 1)) continue
+      const dx = e.p.x - other.p.x, dz = e.p.z - other.p.z
+      const gap = other.boss ? 3.6 : e.type === 0 && other.type === 0 ? 1.65 : 2.65
+      const sq = dx * dx + dz * dz
+      if (sq >= gap * gap) continue
+      const d = Math.sqrt(sq)
+      const force = 1 - d / gap
+      x += d ? force * dx / d : Math.cos(e.phase)
+      z += d ? force * dz / d : Math.sin(e.phase)
+    }
+    const step = dt * 4 / Math.max(1, Math.hypot(x, z))
+    e.p.x += x * step
+    e.p.z += z * step
+    if (e.type === 1) return
+    // Ground units slide around the same solid trunks and rocks as the pilot.
+    for (const rock of this.obstacles) {
+      const dx = e.p.x - rock.x, dz = e.p.z - rock.z
+      const sq = dx * dx + dz * dz
+      if (sq >= rock.radius * rock.radius) continue
+      const d = Math.sqrt(sq)
+      const nx = d ? dx / d : 1, nz = d ? dz / d : 0
+      const side = (nx * e.face.z - nz * e.face.x < 0 ? -1 : 1) * dt * 2
+      e.p.x = rock.x + nx * rock.radius - nz * side
+      e.p.z = rock.z + nz * rock.radius + nx * side
+    }
+  }
   enemyStep(e, dt) {
     let d = dist(e.p, this.p),
       dir = this.p.clone().sub(e.p).setY(0).normalize()
@@ -1041,9 +1142,12 @@ export class Run {
           speed = [4.9, 3.6, 2, 2.9][e.type] * (e.mob?.pace ?? 1) *
             (1 + Math.min(0.7, this.stats.pressure * 0.07))
         if (d > desired) e.p.addScaledVector(dir, speed * dt)
+        else if (!blocked && (e.type === 1 || e.type === 2) && d < desired * 0.55)
+          e.p.addScaledVector(d ? dir : e.face, -speed * dt * 0.65)
         const strafe = e.mob?.strafe ?? 1
         if (strafe && (e.type !== 0 || d > 5) && d < 24)
           e.p.addScaledVector(V(-dir.z, 0, dir.x), Math.sin(t * 0.75) * dt * 3.4 * strafe)
+        if (!e.boss) this.spreadPack(e, dt)
         e.p.x = clamp(e.p.x)
         e.p.z = clamp(e.p.z)
       }
@@ -1089,12 +1193,25 @@ export class Run {
     }
     this.shots = this.shots.filter((b) => b.life > 0)
   }
+  dashVector() {
+    const ahead = V(Math.sin(this.yaw), 0, -Math.cos(this.yaw))
+    if (this.id === 5) return ahead.negate()
+    if ([0, 6, 8].includes(this.id)) {
+      const intent = this.moveInput(ahead)
+      if (intent.lengthSq() > 0.01) return intent.normalize()
+    }
+    return ahead
+  }
+  moveInput(forward) {
+    const k = (key) => +this.keys.has(key)
+    const z = k('KeyW') - k('KeyS') + this.joy[1]
+    const x = k('KeyD') - k('KeyA') + this.joy[0]
+    return V(forward.x * z - forward.z * x, 0, forward.z * z + forward.x * x).clampLength(0, 1)
+  }
   move(dt) {
     const oldX = this.p.x,
       oldZ = this.p.z
-    let k = (x) => +this.keys.has(x),
-      z = k('KeyW') - k('KeyS') + this.joy[1],
-      x = k('KeyD') - k('KeyA') + this.joy[0]
+    const k = (x) => +this.keys.has(x)
     look(
       this,
       (k('ArrowRight') - k('ArrowLeft')) * dt * 2.5,
@@ -1102,7 +1219,7 @@ export class Run {
     )
     let forward = V(Math.sin(this.yaw), 0, -Math.cos(this.yaw)),
       right = V(-forward.z, 0, forward.x)
-    let move = forward.clone().multiplyScalar(z).addScaledVector(right, x).clampLength(0, 1)
+    const move = this.moveInput(forward)
     const sprint =
       (this.controls.toggleSprint ? this.sprinting : k('KeyF')) || Math.hypot(...this.joy) > 0.86
     const jumping = k('Space') || this.t <= this.jumpUntil
@@ -1120,13 +1237,8 @@ export class Run {
     const flying = !!this.flight
     if (flying) fly(this, dt)
     else if (this.dash > 0 && this.id !== 7) {
-      const travel =
-        this.id === 6 && move.lengthSq() > 0.01
-          ? move.clone().normalize()
-          : this.id === 5
-            ? forward.clone().negate()
-            : forward
-      this.p.addScaledVector(travel, dt * (this.id === 3 ? 24 : 39))
+      const travel = this.dashDirection
+      this.p.addScaledVector(travel, Math.min(dt, this.dash) * (this.id === 3 ? 24 : 39))
       let origin = this.p.clone().add(V(0, 1.1, 0))
       // Two tapered engine streaks leave the backpack rather than the crosshair.
       for (let side of [-1, 1]) {
@@ -1159,7 +1271,7 @@ export class Run {
             contact.y = this.p.y + 1.22
             sparks(this, contact, plasma[3], 1.15, travel)
             arc(this, contact, plasma[3], 1.85, this.yaw, 0.11, 2.6, 0.16)
-            this.strike(e, 125)
+            this.strike(e, 125, 1, this.p, null)
           }
     } else this.p.addScaledVector(move, speed * dt)
     this.p.x = clamp(this.p.x)
@@ -1235,7 +1347,6 @@ export class Run {
       'immune',
       'flash',
       'fire',
-      'dash',
       'stealth',
       'boost',
       'slow',
@@ -1252,6 +1363,8 @@ export class Run {
     this.impactPulse = Math.max(0, this.impactPulse)
     this.cameraJolt = Math.max(0, this.cameraJolt)
     if (this.streakTimer <= 0) this.streak = 0
+    // Guard expires before incoming damage. Moving dashes integrate the last partial frame first.
+    if (this.id === 7) this.dash -= dt
     if (this.burn > 0 && !(this.id === 7 && this.dash > 0)) this.hp -= dt * 4
     if (this.hp <= 0) return this.end(false)
     if (this.t - this.lastHit > 4) this.hp = Math.min(this.max, this.hp + dt * this.max * 0.022)
@@ -1266,6 +1379,7 @@ export class Run {
     }
     for (let o of this.motes.children) o.position.y = (o.position.y + dt * 2.6) % 12
     this.move(dt)
+    if (this.id !== 7) this.dash -= dt
     this.visitStop()
     updateStations(this)
     animatePads(this)
@@ -1305,10 +1419,12 @@ export class Run {
       m.scale.setScalar(0.52)
       if (this.droneCD <= 0) {
         if (d.healer) {
+          if (this.hp >= this.max) return
           this.hp = Math.min(this.max, this.hp + 6)
           this.beam(m.position, this.p, '!#85fb8c')
         } else {
-          const e = this.visibleTargets(m.position, 29)[0]
+          const targets = this.visibleTargets(m.position, 29)
+          const e = targets.includes(this.target) ? this.target : targets[0]
           if (e) {
             this.beam(m.position, e.p, '!#75eaff')
             this.hit(e, 26, 0.45, new Set(), m.position)
