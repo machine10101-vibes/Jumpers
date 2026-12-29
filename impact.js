@@ -1,3 +1,4 @@
+import { enraged } from './rules.js'
 import { fragments } from './fragments.js'
 import { V, plasma } from './models.js'
 import { sparks, contactFlash, fracture, shockwave } from './effects.js'
@@ -136,7 +137,7 @@ function tintEnemy(e, age) {
 // without dragging a locked danger zone, changing aim, or moving the hitbox.
 export function animateEnemy(r, e, t, dt, travel) {
   const { visual: v, cue: c } = e
-  const { legs, mantle, arms, vanes } = v.userData
+  const { legs, mantle, arms, vanes, head, fins, tail, aura } = v.userData
   const kind = c?.kind ?? e.lastKind
   const time = c ? c.elapsed - c.wind - c.lock : 0.34 - e.recoil
   const loaded = c ? ease(c.elapsed / c.wind) : 0
@@ -207,13 +208,14 @@ export function animateEnemy(r, e, t, dt, travel) {
   const squeeze = 0.097 * stress + 0.093 * wind - 0.048 * strike
   v.scale.set(1 + squeeze * 0.45, 1 - squeeze, 1 + squeeze * 0.45).multiplyScalar(e.boss ? 2.16 : 1)
   if (legs) {
-    e.stride = (e.stride || 0) + travel * 3.28
+    e.stride = (e.stride || 0) + travel * (e.type === 2 ? 2.56 : 3.28)
     e.pace =
       (e.pace || 0) +
       (Math.min(1, travel / Math.max(0.001, dt * 3)) - (e.pace || 0)) * (1 - Math.exp(-dt * 19))
     legs.forEach((leg, i) => {
-      const side = i < 3 ? -1 : 1
-      const phase = e.stride + Math.PI * i
+      const pairs = legs.length / 2
+      const side = i < pairs ? -1 : 1
+      const phase = e.stride + Math.PI * ((i % pairs) + (side > 0 ? 1 : 0))
       const step = e.pace * (1 - loaded)
       leg.rotation.y =
         side * (0.39 * Math.cos(phase) * step + 0.14 * wind - 0.32 * spring + 0.14 * settle)
@@ -224,7 +226,9 @@ export function animateEnemy(r, e, t, dt, travel) {
           0.46 * Math.max(0, Math.sin(phase)) * step +
           0.22 * wind +
           0.29 * stress)
-      leg.rotation.x = (i % 3 === 2 ? -1.09 * wind + 0.33 * strike : 0.18 * wind) + 0.24 * stun
+      const reach = bite && i % pairs === pairs - 1
+      leg.rotation.x = (reach ? -1.09 * wind + 0.33 * strike : 0.18 * wind) + 0.24 * stun
+      if (pairs <= 2) leg.rotation.x += Math.cos(phase) * step * 0.38
     })
   }
   v.userData.jaws?.forEach((jaw, j) => {
@@ -233,17 +237,42 @@ export function animateEnemy(r, e, t, dt, travel) {
     jaw.rotation.x = -0.16 * wind + 0.28 * recoil + 0.082 * flutter + 0.14 * stagger
     jaw.rotation.z = side * (0.12 * spring - 0.19 * settle)
   })
+  if (aura) aura.material.opacity = 0.41 + 0.13 * Math.sin(t * 4) + 0.36 * wind + 0.08 * recoil
+  if (tail) {
+    tail.rotation.y = 0.29 * Math.sin(t * 5) * (1 - wind) + 0.28 * x
+    tail.rotation.x = (e.mob.form === 'scorpion' ? -0.36 * wind + 0.68 * strike : 0.24 * Math.sin(t * 6)) - 0.17 * recoil
+  }
+  if (head) {
+    head.rotation.x = -0.18 * wind + 0.21 * strike + 0.26 * stress
+    head.rotation.y = 0.13 * Math.sin(t * 2) * (1 - loaded) + 0.2 * x
+    head.position.y = 1.24 + 0.064 * Math.cos(t * 3) + 0.12 * wind
+    const rage = enraged(e) ? 1.45 : 1
+    fins.forEach((fin, j) => {
+      const side = j ? 1 : -1
+      const sweep = Math.sin(t * [2, 3, 4, 2.7, 1.9, 1.6][r.stage] * rage)
+      fin.rotation.y = side * (0.096 * sweep - 0.31 * wind + 0.54 * strike)
+      fin.rotation.z = side * ((r.stage === 2 ? 0.21 : 0.074) * sweep + 0.3 * wind - 0.25 * recoil)
+      fin.rotation.x = 0.16 * stagger + 0.14 * spring
+    })
+  }
   vanes?.forEach((wing, j) => {
     const side = j ? 1 : -1
+    const form = e.mob.form
+    const beat = form === 'wasp' ? 32 : form === 'kite' ? 11 : form === 'ray' ? 5 : 9
+    if (form === 'medusa') {
+      wing.rotation.z = side * (0.21 * Math.sin(t * 3.7) + 0.53 * wind - 0.19 * strike)
+      wing.rotation.x = 0.23 * Math.sin(t * 4.5 + j) - 0.62 * recoil
+      return
+    }
     wing.rotation.x = -0.38 * wind + 0.56 * recoil - 0.19 * rebound - 0.31 * settle
     wing.rotation.y =
       side *
-      (0.37 * Math.sin(t * 9) +
+      (0.26 * Math.sin(t * beat) +
         0.066 * Math.sin(t * 18) +
         0.12 * flutter +
         0.84 * wind -
         0.82 * strike)
-    wing.rotation.z = side * (0.15 + 0.18 * Math.cos(t * 5) + 0.66 * wind - 0.38 * stress)
+    wing.rotation.z = side * (0.11 + 0.32 * Math.cos(t * beat) + 0.52 * wind - 0.38 * stress)
   })
   arms?.forEach((arm, j) => {
     const side = j ? 1 : -1

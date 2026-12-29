@@ -16,6 +16,7 @@ import { V, tau, group, orb, hoop, rock, plasma, pilot, dispose, rod } from './m
 import { height, landscape, shadow, station, glow, regions, shell } from './world.js'
 import { kits, gear, items, scale, route, payment, scrap, proc, enraged } from './rules.js'
 import { beast, lords } from './foes.js'
+import { encounters, attackTiming } from './roster.js'
 import { icon } from './icons.js'
 import { windup, animatePilot } from './combat.js'
 import { tracer, mortarShell } from './flight.js'
@@ -118,6 +119,7 @@ export class Run {
     this.lastHit = 0
     this.hp = this.max
     this.enemies = []
+    this.drawMob = encounters(this.stage)
     this.summitEnemies = 0
     this.fx = []
 
@@ -193,7 +195,7 @@ export class Run {
       this.scene.add(d.model)
     }
     for (let j = 0; j < 4 * (this.mods[0] ? 2 : 1); j++)
-      this.spawn(j % 3, [-1, 6, -10, 12][j % 4] + ri(3), START - [12, 19, 23, 29][j % 4] - ri(3))
+      this.spawn(undefined, [-1, 6, -10, 12][j % 4] + ri(3), START - [12, 19, 23, 29][j % 4] - ri(3))
     this.zone = null
     if (this.stage === 5) this.activate()
     this.bar()
@@ -490,6 +492,8 @@ export class Run {
     this.tone(126, 1.2, 0.16, 'sawtooth', 31)
   }
   spawn(type, x, z, forceElite = false) {
+    const mob = type === 3 ? null : this.drawMob(type)
+    if (mob) type = mob.type
     const a = rand() * tau,
       r = 14 + rand() * 12,
       boss = type === 3
@@ -509,13 +513,13 @@ export class Run {
     z = clamp(z)
     let elite =
       !boss && (forceElite || rand() < Math.min(0.44, 0.055 * this.stats.pressure)) ? 1 + ri(2) : 0
-    let visual = beast(type, this.stage, elite),
+    let visual = beast(type, this.stage, elite, mob),
       m = group(),
       p = m.position
     m.add(visual)
     p.set(x, this.ground(x, z) + [0.69, 3.7, 1.1, 3.3][type], z)
     let hp = Math.round(
-      (boss ? [1150, 1510, 1960, 2600, 3300, 5800][this.stage] : [57, 42, 111][type]) *
+      (boss ? [1150, 1510, 1960, 2600, 3300, 5800][this.stage] : [57, 42, 111][type] * mob.vitality) *
         this.stats.power *
         (elite ? 1.84 : 1) *
         (this.mods[0] && !boss ? 0.5 : 1),
@@ -524,6 +528,7 @@ export class Run {
     let e = {
       type,
       boss,
+      mob,
       p,
       m,
       visual,
@@ -856,11 +861,7 @@ export class Run {
     e.cue = null
   }
   prepare(e) {
-    const kind = e.boss
-      ? ['rail', 'fan', 'slam'][e.attacks % 3]
-      : ['bite', 'bolt', 'mortar'][e.type]
-    const wind = [0.22, 0.44, 0.47, 0.54][e.type]
-    const lock = { bite: 0.46, bolt: 0.33, mortar: 1, rail: 1.16, fan: 0.59, slam: 0.89 }[kind]
+    const { kind, wind, lock } = attackTiming(e.type, e.attacks)
     const ray = rod(this.scene, '!#ff7889', V(), V(0, 1, 0), 0.013)
     e.cue = { kind, elapsed: 0, wind, lock, ray, zones: [], locked: false }
     e.flare.visible = true
@@ -972,7 +973,7 @@ export class Run {
       }
     }
     if (e.boss && this.stage >= 3 && e.attacks % 3 === 0) this.spawn(1, undefined, undefined, true)
-    e.cd = [1.02, 1.88, 2.08, 1.16 - this.stage * 0.068][e.type] + rand() * 0.26
+    e.cd = (e.boss ? 1.16 - this.stage * 0.068 : [1.02, 1.88, 2.08][e.type] * e.mob.recovery) + rand() * 0.26
     if (e.boss && enraged(e)) e.cd *= 0.62
     this.cancelCue(e)
   }
@@ -1036,11 +1037,13 @@ export class Run {
       if (e.recoil <= 0) {
         e.face.lerp(dir, Math.min(1, dt * 4)).normalize()
         e.m.rotation.y = Math.atan2(e.face.x, e.face.z)
-        let desired = blocked ? 2 : [1.6, 10, 17, 8][e.type],
-          speed = [4.9, 3.6, 2, 2.9][e.type] * (1 + Math.min(0.7, this.stats.pressure * 0.07))
+        const desired = blocked ? 2 : (e.mob?.range ?? 8),
+          speed = [4.9, 3.6, 2, 2.9][e.type] * (e.mob?.pace ?? 1) *
+            (1 + Math.min(0.7, this.stats.pressure * 0.07))
         if (d > desired) e.p.addScaledVector(dir, speed * dt)
-        if ((e.type === 1 || (e.type === 0 && d > 5) || e.boss) && d < 24)
-          e.p.addScaledVector(V(-dir.z, 0, dir.x), Math.sin(t * 0.75) * dt * 3.4)
+        const strafe = e.mob?.strafe ?? 1
+        if (strafe && (e.type !== 0 || d > 5) && d < 24)
+          e.p.addScaledVector(V(-dir.z, 0, dir.x), Math.sin(t * 0.75) * dt * 3.4 * strafe)
         e.p.x = clamp(e.p.x)
         e.p.z = clamp(e.p.z)
       }
@@ -1293,7 +1296,7 @@ export class Run {
     }
     if (this.spawnIn <= 0 && this.enemies.length < (this.mods[0] ? 34 : 20)) {
       this.spawnIn = Math.max(1.17, 3.55 - this.stats.pressure * 0.21) * (this.boss ? 0.73 : 1)
-      for (let n = 0; n < (this.mods[0] ? 2 : 1); n++) this.spawn(ri(3))
+      for (let n = 0; n < (this.mods[0] ? 2 : 1); n++) this.spawn()
     }
     this.drones.forEach((d, i) => {
       let a = this.t + (i * tau) / this.drones.length,

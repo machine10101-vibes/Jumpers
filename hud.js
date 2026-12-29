@@ -230,7 +230,7 @@ export function draw(r) {
     )
   }
   for (let e of r.enemies) {
-    let q = project(e.p, e.boss ? 5.3 : 1.22)
+    let q = project(e.p, e.boss ? 5.3 : e.type === 0 ? 1.49 : 1.65)
     if (!q || e.boss || !e.m.visible || !clearPath(cam.position, e.p, stage, 0, 0.5)) continue
     let [x, y] = q,
       width = s * (e === r.target ? 59 : 39)
@@ -249,8 +249,11 @@ export function draw(r) {
       c.fillStyle = a.locked ? '#ff446e' : '#ffe589'
       c.fillRect(x - width / 2, y + 5 * s, (width * a.elapsed) / (a.wind + a.lock), 2.4 * s)
     }
-    if (e.elite) text(x, y - 5, (e.trial ? '◆ Summit ' : '') +
-      (e.elite === 1 ? 'Cinder' : 'Frost'), e.trial ? '#ffd15c' : '#ffe9bc', 13)
+    if (e.elite || e === r.target) {
+      const labels = [e.trial && '◆ Summit', e.elite && (e.elite === 1 ? 'Cinder' : 'Frost'),
+        e === r.target && e.mob.name]
+      text(x, y - 5, labels.filter(Boolean).join(' · '), e.trial ? '#ffd15c' : '#ffe9bc', 13)
+    }
   }
   for (let n of r.numbers) {
     let q = project(n.p)

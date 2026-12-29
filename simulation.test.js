@@ -1202,3 +1202,58 @@ test('both finishes, elite silhouettes and guardian trim have finite bounds', ()
   for (let i = 0; i < 6; i++) check(beast(3, i, 0))
   for (const role of ['Gunner', 'Medic']) check(station('Drone', role))
 })
+
+test('all six stages rotate 15 different regular mobs before repeating, independently of the guardian and reinforcements', async () => {
+  const { rosters } = await import('./roster.js')
+  const { lords } = await import('./foes.js')
+  const r = game()
+  const names = new Set()
+  for (let stage = 0; stage < 6; stage++) {
+    if (stage) {
+      r.stage = stage
+      r.enter()
+    }
+    r.step(0.016)
+    // The moon starts its boss automatically.
+    if (!r.boss) r.activate()
+    assert.equal(r.boss.visual.name, lords[stage])
+    assert.equal(r.boss.mob, null)
+    assert.equal(r.boss.visual.userData.fins.length, 2)
+    const pack = r.enemies.filter(e => !e.boss)
+    assert.equal(pack.length, 4)
+    for (let type = 0; type < 3; type++) {
+      const add = r.spawn(type, undefined, undefined, true)
+      assert.equal(add.mob.type, type)
+      assert.ok(add.elite)
+    }
+    while (pack.length < 15) pack.push(r.spawn())
+    assert.equal(new Set(pack.map(e => e.mob.form)).size, 15)
+    assert.deepEqual(new Set(pack.map(e => e.mob)), new Set(rosters[stage]))
+    for (let i = 0; i < 15; i += 3) {
+      assert.deepEqual(pack.slice(i, i + 3).map(e => e.type).sort(), [0, 1, 2])
+    }
+    for (const e of pack) {
+      names.add(e.visual.name)
+      assert.equal(e.visual.name, e.mob.name)
+      assert.ok(e.hp > 0)
+      r.prepare(e)
+      assert.equal(e.cue.kind, ['bite', 'bolt', 'mortar'][e.type])
+      r.enemyStep(e, e.cue.wind + 0.01)
+      assert.ok(e.cue.locked)
+      r.enemyStep(e, e.cue.lock)
+      assert.equal(e.cue, null)
+      assert.equal(e.attacks, 1)
+      assert.ok(e.cd > 0)
+      e.visual.updateMatrixWorld(true)
+      e.visual.traverse(child => {
+        assert.ok(child.matrixWorld.elements.every(Number.isFinite), e.visual.name)
+        if (child.isMesh) {
+          child.geometry.computeBoundingSphere()
+          assert.ok(Number.isFinite(child.geometry.boundingSphere.radius), e.visual.name)
+        }
+      })
+    }
+  }
+  assert.equal(names.size, 90)
+  dispose(r.scene)
+})

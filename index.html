@@ -21,6 +21,7 @@
         </h1>
         <div class="line"></div>
         <button id="graphics" title="Change render resolution"></button>
+        <button id="guideOpen">Bestiary</button>
         <button id="sound" aria-label="Toggle audio"></button
         ><button id="help">Controls <b>?</b></button>
       </header>
@@ -48,6 +49,27 @@
         <button id="start">Ready</button>
       </div>
     </main>
+    <div id="bestiary" hidden>
+      <div class="guideTop">
+        <button id="guideClose">‹ Hangar</button>
+        <strong>Bestiary</strong>
+        <span>15 species + guardian</span>
+      </div>
+      <div class="guideRoster">
+        <div class="guideNav">
+          <button id="earlierRegion" aria-label="Previous region">‹</button>
+          <div><small id="regionIndex"></small><strong id="regionName"></strong></div>
+          <button id="laterRegion" aria-label="Next region">›</button>
+        </div>
+        <div id="guideList"></div>
+      </div>
+      <div id="specimen" aria-label="Drag to rotate the creature"></div>
+      <div class="guideCaption">
+        <small id="mobClass"></small>
+        <h2 id="mobName" aria-live="polite"></h2>
+        <button id="replayAttack"></button>
+      </div>
+    </div>
     <div id="hud" hidden>
       <canvas id="overlay"></canvas>
       <div id="gold"></div>

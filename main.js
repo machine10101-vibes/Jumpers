@@ -8,6 +8,7 @@ import {
   maxZoom,
   stickVector,
 } from './controls.js'
+import { fieldGuide } from './bestiary.js'
 import { chart } from './atlas.js'
 import { lens } from './lens.js'
 import './style.css'
@@ -32,6 +33,7 @@ function createRenderer() {
 }
 const renderer = createRenderer()
 const finishFrame = lens(renderer)
+const guide = fieldGuide($)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
 const cam = new T.PerspectiveCamera(36, 1, 0.05, 680)
@@ -562,6 +564,10 @@ canvas.addEventListener(
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
+  if (guide.open) {
+    guide.key(e.key)
+    return
+  }
   if (modal) {
     if (e.repeat) return
     if (e.code === 'KeyM' && document.querySelector('.atlas')) {
@@ -741,7 +747,8 @@ function loop(now) {
         resize()
       }
     }
-    if (run) {
+    if (guide.open) guide.render(renderer, dt)
+    else if (run) {
       run.step(dt)
       renderer.render(run.scene, cam)
     } else {
