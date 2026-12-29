@@ -817,6 +817,128 @@ test('all 144 launches clear the ground, and all summit caches reward exactly on
   }
 })
 
+test('36 skyway launches cover the missing spokes and clear the terrain both ways', () => {
+  const r = game()
+  for (let stage = 0; stage < 6; stage++) {
+    if (stage) { r.stage = stage; r.enter() }
+    const spokes = r.launchers.filter(p => p.goal.x === 0 && p.goal.z === 0)
+    assert.equal(spokes.length, 7)
+    assert.equal(r.skyways.length, 6)
+    const directions = r.network.skyways
+    for (const {start, end} of directions) {
+      assert.ok(directions.some(b => b.start === end && b.end === start))
+      assert.ok(!routes(stage).pads.some(b => b.start === start && b.end === end))
+    }
+    for (const [i, pad] of r.skyways.entries()) {
+      assert.ok(pad.rotor)
+      assert.ok(r.objects.every(o => o === pad || o.p.distanceTo(pad.p) > 5))
+      r.p.copy(pad.p)
+      if (i % 2) {
+        r.press('Space')
+        r.move(.02)
+        r.keys.clear()
+      } else r.interact()
+      assert.ok(r.flight && r.flight.duration < 2.6)
+      assert.equal(r.flight.label, pad.label)
+      assert.ok(r.flight.lift < 45)
+      for (let j = 0; j < 140 && r.flight; j++) {
+        r.move(.02)
+        assert.ok(r.p.y >= r.ground(r.p.x, r.p.z) - 1e-5)
+      }
+      assert.equal(r.flight, null)
+      assert.ok(r.p.distanceTo(pad.goal) < 1e-6)
+    }
+  }
+  assert.equal(r.landings, 0)
+})
+
+test('arm only on descent, strike once, stun nearby mobs and absorb exactly one hit', () => {
+  const r = game()
+  r.enemies = []
+  const pad = r.skyways[0]
+  r.p.copy(pad.p)
+  const {x,z} = pad.goal
+  const near = r.spawn(0, x + 3, z), far = r.spawn(0, x + 11, z)
+  const boss = r.spawn(3, x + 4, z)
+  near.hp = near.max = 999
+  r.surges = 1
+  r.interact()
+  r.interact()
+  assert.ok(!r.flight.armed)
+  while (r.flight.age < r.flight.duration * .7) r.move(.02)
+  r.interact()
+  r.interact()
+  assert.ok(r.flight.armed)
+  while (r.flight) r.move(.02)
+  assert.equal(r.landings, 1)
+  assert.equal(r.barrier, 8)
+  assert.equal(r.surges, 1)
+  assert.ok(near.stun > 0 && near.hp < near.max)
+  assert.ok(boss.hp < boss.max && boss.stun === 0)
+  assert.equal(far.hp, far.max)
+  r.immune = 0
+  const hp = r.hp
+  r.harm(20, 1)
+  assert.equal(r.hp, hp)
+  assert.equal(r.burn, 0)
+  assert.equal(r.barrier, 0)
+  r.immune = 0
+  r.harm(20)
+  assert.ok(r.hp < hp)
+  r.p.copy(r.pads[0].p)
+  r.interact()
+  r.flight.age = r.flight.duration * .8
+  r.interact()
+  assert.ok(r.flight.armed)
+  r.skill(2)
+  assert.equal(r.flight, null)
+  assert.equal(r.barrier, 0)
+})
+
+test('bolt warning and impact share a swept volume and reject shots that miss', async () => {
+  const {boltContact} = await import('./run.js')
+  const p = new T.Vector3(0,0,0)
+  const shot = {o:{position: new T.Vector3(0,1,-6)}, v: new T.Vector3(0,0,12), life: 2}
+  assert.ok(Math.abs(boltContact(p, shot, 1) - 5.12 / 12) < 1e-6)
+  assert.equal(boltContact(p, shot, .3), Infinity)
+  shot.o.position.x = .91
+  assert.equal(boltContact(p, shot, 1), Infinity)
+  shot.o.position.set(0,3,-6)
+  assert.equal(boltContact(p, shot, 1), Infinity)
+  shot.v.set(0,-10,0)
+  shot.o.position.z = 0
+  assert.ok(Math.abs(boltContact(p, shot, 1) - .058) < 1e-6)
+  shot.life = .05
+  assert.equal(boltContact(p, shot, 1), Infinity)
+})
+
+test('one projectile returns per active evade and a dead caster cannot take another hit', () => {
+  const r = game(7)
+  const caster = dummy(r, 1, 6)
+  const target = r.p.clone().add(new T.Vector3(0,1.1,0))
+  r.immune = 0
+  r.projectile(caster, target)
+  r.projectile(caster, target)
+  assert.equal(r.incoming().kind, 'bolt')
+  r.p.x += 2
+  assert.equal(r.incoming(), null)
+  r.p.x -= 2
+  r.skill(2)
+  r.surges = 1
+  r.threats(.75)
+  assert.equal(r.shots.length, 0)
+  assert.equal(r.returns, 1)
+  assert.equal(r.surges, 1)
+  assert.equal(r.hp, r.max)
+  assert.equal(caster.hitCount, 1)
+  assert.ok([22,44].includes(caster.max - caster.hp))
+  r.projectile(caster, target)
+  caster.hp = 0
+  r.evaded = false
+  r.threats(.75)
+  assert.equal(r.returns, 1)
+})
+
 test('moving an undiscovered gate leaves both HUD and terrain map unchanged', async () => {
   const { draw } = await import('./hud.js')
   const { chart } = await import('./atlas.js')

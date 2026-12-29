@@ -1396,10 +1396,15 @@ header button,
 }
 
 article:has(.atlas) {
+  position: relative;
   width: 70rem;
   padding: 1.45rem 1.9rem;
 }
 article:has(.atlas) h2 {
+  display: flex;
+  align-items: center;
+  min-height: max(34px, 3.4rem);
+  margin-right: max(112px, 11rem);
   margin-bottom: 0.65rem;
   font: italic 900 2.45rem var(--h);
   text-transform: uppercase;
@@ -1481,7 +1486,34 @@ article:has(.atlas) > button {
   overflow: auto;
   scrollbar-width: thin;
 }
-.atlas canvas { cursor: pointer; border-radius: 4px; }
+.map-view {
+  width: 100%;
+  min-width: 0;
+  justify-self: center;
+}
+.atlas canvas { display: block; cursor: grab; border-radius: 6px; }
+.atlas canvas:active { cursor: grabbing; }
+.map-tools {
+  position: absolute;
+  top: 1.45rem;
+  right: 1.9rem;
+  display: flex;
+  gap: 2px;
+}
+.map-tools button {
+  width: clamp(32px, 3.4rem, 48px);
+  height: clamp(34px, 3.4rem, 48px);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: #07162bec;
+  border: 1px solid #88ebff69;
+  color: #c6f7ff;
+  font: 700 clamp(18px, 2rem, 26px) var(--h);
+  text-align: center;
+  letter-spacing: 0;
+}
+.map-tools button[data-zoom="reset"] {font-size: clamp(13px, 1.25rem, 18px)}
 .atlas .survey {
   font: 700 clamp(13px, 1.2rem, 20px) var(--h);
   color: #80f6ff;
@@ -1503,6 +1535,7 @@ article:has(.atlas) > button {
   gap: .5rem;
 }
 .atlas .connections { margin: 1rem 0; }
+.atlas .connections:has(button:nth-child(5)) {grid-template-columns: repeat(3, 1fr)}
 .atlas .connections button {
   text-transform: none;
   letter-spacing: 0;
@@ -1515,6 +1548,69 @@ article:has(.atlas) > button {
   font-size: clamp(14px, 1.22rem, 20px);
 }
 .atlas .key span { font-size: clamp(13px, 1.15rem, 18px); }
+.atlas .connections button { border-left: 3px solid #55e2ed; width: 100%; line-height: 1.1; }
+.atlas .connections .sky { border-color: #e298ff; background: #352253; color: #f6caff; }
+.atlas .connections button:is(:hover, :focus-visible), .map-tools button:is(:hover, :focus-visible) {
+  background: #305070;
+  color: white;
+}
+.atlas .key span:first-child:before { clip-path: none; border-radius: 100%; height: .94rem; }
+.atlas .key span:nth-child(2):before { border-radius: 0; transform: rotate(45deg); }
+@media (max-height: 560px) and (orientation: landscape) {
+  article:has(.atlas) { width: min(94vw, 90rem); }
+  article:has(.atlas) h2 { font-size: max(18px, 2.45rem); }
+  .atlas { grid-template-columns: min(43vw, 66vh) 1fr; gap: 1.6rem; }
+  .atlas aside p { display: none; }
+  .atlas .connections button { padding: 3px; min-height: 32px; }
+  .atlas .key { padding: .6rem 0; }
+  article:has(.atlas) > button { font-size: 14px; min-height: 30px; margin-top: 5px; }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  article:has(.atlas) .map-view {max-width: min(100%, 41vh)}
+  article:has(.atlas) h2 {font-size: clamp(18px, 5.3vw, 24px)}
+  .atlas aside:has(.connections button:nth-child(5)) p { display: none; }
+}
+@media (max-width: 620px) and (max-height: 750px) {
+  .atlas aside p { display: none; }
+}
+#objective .ward { color: #e5b7ff; }
+#prompt:has(.landing) {
+  background: #071329ec;
+  border: 1px solid #95d6ff9c;
+  width: clamp(224px, 25rem, 380px);
+  font-size: clamp(14px, 1.42rem, 22px);
+}
+.landing { display: grid; grid-template-columns: 1fr auto; text-align: left; gap: .55rem; }
+.landing b { color: #a9f8ff; }
+.landing.window b { color: #ffd467; }
+.landing.armed b { color: #c9ffb0; }
+#prompt:has(.landing.window) ~ #touch [data-key="KeyE"] {
+  color: #24183a;
+  background: #ffcf5c;
+  border: 2px solid #fff6cb;
+  box-shadow: 0 0 14px #ffc64296;
+}
+#prompt:has(.landing.armed) ~ #touch [data-key="KeyE"] {
+  background: #21432d;
+  color: #c9ffb0;
+  border: 2px solid #92e699;
+}
+.landing i {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 6px;
+  margin: 3px 0;
+  background: linear-gradient(90deg,#4c6691 var(--start),#ffbc44 var(--start));
+}
+.landing.armed i { background: #92e699; }
+.landing em {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 14px;
+  background: white;
+  box-shadow: 0 0 0 1px #0c0d17;
+}
 #objective .surge { color: #8ef9ff; margin: .25rem 0; }
 #objective .surge svg { width: 1rem; height: 1rem; }
 #open-map {
@@ -1534,7 +1630,49 @@ article:has(.atlas) > button {
 .touch #objective div { margin-block: .36rem; }
 @media (max-height: 510px) and (orientation: landscape) {
   .touch #objective strong { display: none; }
-  .touch #mission { width: max(13.7rem, 125px); }
+  .touch :is(#mission, #clock) { width: 154px; right: 2.5%; }
+  .touch #clock { top: 6px; padding: 2px; }
+  .touch .time {height: 18px}
+  .touch .time b {font-size: 14px}
+  .touch .scale {margin-top: 1px; padding: 0;}
+  .touch .scale span {font-size: 10px; line-height: 13px; padding: 0;}
+  .touch #mission {top: 50px;}
+  .touch #boss {width: 39%; left: 30.5%;}
+  .touch #mission:has(#reward:not([hidden])) {
+    grid-template-columns: 1fr 1.24fr;
+  }
+  .touch #mission #reward {
+    grid-area: 1 / 2;
+    min-height: 36px;
+    font-size: 12px;
+    letter-spacing: 0;
+    padding: 0 2px;
+  }
+  .touch #mission :is(#objective, #combat-state) { grid-column: 1 / -1; }
+  .touch #objective {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    text-align: left;
+    gap: 2px 4px;
+    padding: 4px;
+  }
+  .touch #objective div {
+    margin: 0;
+    line-height: 1.15;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .touch #objective div:not(.surge, .ward) {grid-column: 1 / -1;}
+  .touch #objective .surge svg {width: 8px; height: 10px;}
+  .touch #objective i {width: 9px; height: 9px; border-width: 1px;}
+  .touch #vitals, .touch #clock, .touch #feed {font-size: max(11px, 1.05rem)}
+  .touch #vitals i span {font-size: max(10px, 1rem)}
+  .touch #touch [data-key="KeyE"] {font-size: max(12px, 1.45rem)}
+}
+@media (max-height: 345px) and (orientation: landscape) {
+  .touch #objective .trial {border: none; padding: 0;}
+  .touch #objective {gap: 1px 2px; padding-block: 2px;}
+  .touch #combat-state {padding-block: 1px;}
 }
 /* The pilot occupies the top of a split-screen or upright window.
    Keep this breakpoint in sync with frameCamera. */
@@ -1838,7 +1976,7 @@ article:has(.atlas) > button {
   .atlas {
     grid-template-columns: 1fr;
   }
-  .atlas canvas {
+  .atlas .map-view {
     max-width: min(100%, 49vh);
     justify-self: center;
   }

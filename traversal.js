@@ -1,10 +1,72 @@
 import { V, group, bake, cyl, hoop, rod, plate, rock, sides, tau } from './models.js'
 import { glow, station } from './world.js'
-import { sparks } from './effects.js'
+import { sparks, fracture, shock, shockwave } from './effects.js'
+import { tracer } from './flight.js'
 import { routes, LIMIT, START } from './terrain.js'
 
 const blue = '!#27faff',
   gold = '!#ffcc47'
+const violet = '!#bc80ff'
+export const descent = 0.6
+
+// The central opening is wider than a pilot. Only the luminous inner
+// vanes turn. The feet of the ring always point along the flight corridor.
+function skywayModel(stage) {
+  const g = group()
+  const accent = ['!#88ffb4', '!#ffb269', '!#7eeaff', '!#ff697c', '!#ff92d6', '!#ecedff'][stage]
+  const rotor = group(g, 0, 2.62, 0)
+  rotor.name = 'rotor'
+  cyl(g, '#1b1733', 0, 0, 0, 2.14, 0.29, 0.93, 12)
+  hoop(g, violet, 0, 0.17, 0, 1.87, 0.025, Math.PI / 2)
+  hoop(g, '#463453', 0, 2.62, 0, 2.38, 0.056)
+  hoop(g, violet, 0, 2.62, 0, 2.23, 0.023)
+  hoop(rotor, '!#eddfff', 0, 0, 0, 2.04, 0.008)
+  for (const s of sides) {
+    rod(g, '#272138', V(s * 1.65, 0, 0), V(s * 2.59, 2.61, 0), 0.41, 0.49)
+    rock(g, '#8565a7', s * 2.57, 2.67, 0, 0.42, 1.47, 0.73, 0, 0, -s * 0.11)
+    rock(g, violet, s * 2.57, 2.67, -0.59, 0.16, 0.95, 0.25)
+    for (let j = -1; j <= 1; j++)
+      rod(g, j === 1 ? accent : violet, V(s * 0.59, 0.2, j * 0.63 - 0.29), V(0, 0.2, j * 0.63 + 0.2), 0.07)
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = i * tau / 24
+    const x = Math.sin(a), y = Math.cos(a)
+    plate(g, i % 3 ? '#647092' : '#292239', 2.42 * x, 2.62 + 2.42 * y, 0, 0.5, 0.24, 0.51, 0, 0, -a)
+    rock(rotor, i % 4 ? violet : accent, 2.06 * x, 2.06 * y, 0, 0.08, i % 4 ? 0.09 : 0.33, 0.14, 0, 0, -a)
+  }
+  bake(rotor)
+  return bake(g)
+}
+
+// A fresh interaction on descent arms a single impact. Holding the launch
+// button, leaving the arc with a dash, or changing regions grants nothing.
+export function armLanding(r) {
+  const f = r.flight
+  if (!f || f.armed || f.age < descent * f.duration) return
+  f.armed = true
+  r.tone(449, 0.2, 0.063, 'triangle', 1360)
+  shock(r, f.to, 10, gold, true)
+}
+
+function touchdown(r) {
+  const center = r.p.clone().add(V(0, 1.2, 0))
+  shock(r, r.p, 10, gold, false, 0.57)
+  fracture(r, r.p, 7, violet)
+  shockwave(r, center, '#cb96ff', 5)
+  for (const s of sides) {
+    tracer(r, center.clone().add(V(2.5 * s, 9, 0)), r.p.clone().add(V(s * 1.3, 0, 0)),
+      gold, 0.06, 0.25, V(s, 0, 0), 0.14, 'lightning')
+  }
+  r.tone(164, 0.46, 0.1, 'triangle', 29)
+  r.cameraJolt = Math.max(r.cameraJolt, 0.09)
+  r.landings++
+  r.barrier = 8
+  for (const e of r.visibleTargets(center, 10)) {
+    r.hit(e, 60, 0, new Set(), center)
+    if (!e.boss && e.hp > 0) e.stun = Math.max(e.stun, 1.2)
+  }
+  r.say('Meteor strike · Barrier online')
+}
 function padModel() {
   const g = group()
   cyl(g, '#152339', 0, -0.085, 0, 2.06, 0.27, 0.94, 12)
@@ -73,6 +135,15 @@ function cacheModel() {
 
 export function buildRoutes(r) {
   r.flight = null
+  const ward = r.ward = group(r.scene)
+  for (let i = 0; i < 6; i++) {
+    const a = i * tau / 6
+    const x = Math.sin(a), z = Math.cos(a)
+    rock(ward, violet, x, 0, z, 0.094, 0.24, 0.066, 0, a)
+    rod(ward, '!#f8dcff', V(x, 0, z), V(Math.sin(a - 0.32), -0.04, Math.cos(a - 0.32)), 0.025, 0.06)
+  }
+  bake(ward)
+  ward.visible = false
   const beacon = group()
   rock(beacon, '!#eaffff', 0, 0, 0, 0.28, 0.94, 0.28)
   hoop(beacon, blue, 0, 0, 0, 1.1, 0.031, 0, 0, 0.7)
@@ -89,14 +160,19 @@ export function buildRoutes(r) {
     r.scene.add(model)
     return { stop, model, y }
   })
-  const { pads, caches, supplies } = routes(r.stage)
-  r.pads = pads.map(({ from: [x, z], to: [u, v], label }) => {
-    const pad = r.add('Launch', x, z, padModel())
+  const { pads, skyways, caches, supplies } = routes(r.stage)
+  const arch = skywayModel(r.stage)
+  function buildPad({ from: [x, z], to: [u, v], label }, aerial) {
+    const pad = r.add('Launch', x, z, aerial ? arch.clone() : padModel())
+    if (aerial) pad.rotor = pad.model.getObjectByName('rotor')
     pad.model.rotation.y = Math.atan2(u - x, v - z)
     pad.goal = V(u, r.ground(u, v), v)
     pad.label = label
     return pad
-  })
+  }
+  r.pads = pads.map(p => buildPad(p, false))
+  r.skyways = skyways.map(p => buildPad(p, true))
+  r.launchers = [...r.pads, ...r.skyways]
   supplies.forEach(([x, north], k) => r.add(['Chest', 'Market', 'Drone'][k], x, START - north))
   for (const [x, z] of caches) r.add('Cache', x, z, cacheModel())
 }
@@ -126,8 +202,9 @@ export function launch(r, pad) {
     }
     lift = Math.max(lift, (terrain - p.y) / (4 * t * (1 - t)) + 3)
   }
-  r.flight = { from, to, lift, age: 0, duration: 1.06 + from.distanceTo(to) * 0.009 }
-  sparks(r, from, blue, 0.86)
+  r.flight = { from, to, lift, age: 0, label: pad.label, tint: pad.rotor ? violet : blue,
+    duration: 1.06 + from.distanceTo(to) * 0.009 }
+  sparks(r, from, r.flight.tint, 0.86)
   r.tone(145, 0.47, 0.082, 'triangle', 910)
 }
 
@@ -141,26 +218,33 @@ export function fly(r, dt) {
   if (u >= 1) {
     r.flight = null
     r.jump = r.air = 0
-    sparks(r, r.p.clone(), blue, 0.62)
+    sparks(r, r.p.clone(), f.tint, 0.62)
+    if (f.armed) touchdown(r)
   } else {
     const prev = Math.max(0, u - 0.047)
     const back = f.from.clone().lerp(f.to, travel(prev))
     back.y += 4 * f.lift * prev * (1 - prev)
     for (const side of sides) {
-      const d = V(0.19 * side, 0.47, 0)
-      const o = rod(r.scene, blue, r.p.clone().add(d), back.clone().add(d), 0.044, 0.18)
-      r.fx.push({
-        o,
-        life: 0.125,
-        update(t) {
-          o.scale.x = o.scale.z = 0.044 * (1 - t)
-        },
-      })
+      const d = V(Math.cos(r.yaw) * side, 0, Math.sin(r.yaw) * side)
+      const nozzle = r.p.clone().addScaledVector(d, 0.32)
+      nozzle.y += 0.69
+      const tip = back.clone().addScaledVector(d, 0.84)
+      tracer(r, nozzle, tip, f.armed ? gold : f.tint, f.armed ? 0.069 : 0.043, 0.1, V(), 0, 'jet')
     }
   }
 }
 
 export function animatePads(r) {
+  r.ward.visible = r.barrier > 0
+  if (r.ward.visible) {
+    r.ward.position.copy(r.p)
+    r.ward.position.y += 0.94 + 0.13 * Math.sin(4 * r.t)
+    r.ward.rotation.y = 2.6 * r.t
+    r.ward.scale.setScalar(Math.min(1, r.barrier * 2))
+  }
+  for (const pad of r.skyways) {
+    if (pad.model.visible) pad.rotor.rotation.z = r.t * 1.29
+  }
   for (const { stop, model, y } of r.beacons) {
     model.visible = !r.visited.has(stop.id) && model.position.distanceToSquared(r.p) < 110 ** 2
     if (!model.visible) continue

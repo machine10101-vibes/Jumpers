@@ -276,18 +276,18 @@ export function sparks(r, p, col, size = 1, direction = V()) {
 }
 
 // Concentric fronts track terrain, with inward spirals for gravity attacks.
-export function shock(r, center, radius, col, inward = false) {
+export function shock(r, center, radius, col, inward = false, intensity = 1) {
   const geo = groundPatch(r, center, radius)
   const age = { value: 0 }
   const mat = new T.ShaderMaterial({
-    uniforms: { age, inward: { value: inward }, tint: { value: new T.Color(col.slice(1)) } },
+    uniforms: { age, inward: { value: inward }, tint: { value: new T.Color(col.slice(1)) }, intensity: { value: intensity } },
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     blending: T.AdditiveBlending,
     vertexShader: `varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
-    varying vec2 v; uniform float age; uniform bool inward; uniform vec3 tint;
+    varying vec2 v; uniform float age, intensity; uniform bool inward; uniform vec3 tint;
     void main(){
       float r=length(v);
       if(r>1.)discard;
@@ -302,7 +302,7 @@ export function shock(r, center, radius, col, inward = false) {
       float echo=1.-smoothstep(0.,.013,abs(d-.088));
       float wakes=pow(.5+.5*cos(111.*d+sin(a*15.)),8.)*mist;
       float alpha=(lip+trail+.42*echo+.23*wakes)*(1.-age*age);
-      gl_FragColor=vec4(mix(tint,vec3(1.),lip*.65),alpha);
+      gl_FragColor=vec4(mix(tint,vec3(1.),lip*.65),alpha*intensity);
       #include <colorspace_fragment>
     }`,
   })

@@ -398,6 +398,8 @@ function controls() {
       </section>
     </div>
     <details class="playTips"><summary>Combat, exploration & graphics</summary>
+      <p>Violet skyways link the outer stops to the center. During any launch, press E or tap Use when the marker reaches gold. Your landing blasts nearby enemies and blocks one hit for eight seconds.</p>
+      <p>A moving chevron warns of an incoming bolt. Time your movement skill to deflect the first bolt back at its attacker.</p>
       <p>Click the field to capture the mouse or drag to look. Escape releases it. Aim as the cyan ring fills. Hold Fire for combos. Step out of red lanes and jump over circles.</p>
       <p>Dodge or block a hit to refund 30% of your movement cooldown. Land your next attack within 4 seconds for +40% damage.</p>
       <p>Hit a guardian as it aims to fill the blue stagger bar faster. Fill it to interrupt the attack and deal 25% more weapon damage for 2.4 seconds.</p>

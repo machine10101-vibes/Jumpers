@@ -2,6 +2,7 @@ import { baseDistance, defaultPitch, defaults, cameraDistance, look } from './co
 import { LIMIT, START, gateSite, clearPath, obstacles, network, trailDistance } from './terrain.js'
 import {
   animatePads,
+  armLanding,
   buildRoutes,
   fly,
   launch,
@@ -31,6 +32,30 @@ const upgradeChoices = () => [ri(3), 3 + ri(3), 6 + ri(3)]
 const costs = [1, 1.6, 1.26, 1.1, 0, 0, 0]
 const fanSpacing = 0.174
 const hotkeys = ['M1', 'M2', 'ShiftLeft', 'KeyR', 'KeyQ']
+
+// Intersect the bolt's path with the pilot's vertical cylinder. The warning
+// and the hit use the same entry time, even when a frame spans the contact.
+export function boltContact(p, shot, horizon) {
+  const { o, v, life } = shot
+  const x = o.position.x - p.x, z = o.position.z - p.z, y = o.position.y - p.y
+  let near = 0, far = Math.min(horizon, life)
+  const speed2 = v.x * v.x + v.z * v.z
+  const gap = x * x + z * z - 0.88 ** 2
+  if (speed2 > 1e-9) {
+    const along = -(x * v.x + z * v.z)
+    const d = along * along - gap * speed2
+    if (d < 0) return Infinity
+    near = Math.max(near, (along - Math.sqrt(d)) / speed2)
+    far = Math.min(far, (along + Math.sqrt(d)) / speed2)
+  } else if (gap > 0) return Infinity
+  if (Math.abs(v.y) > 1e-9) {
+    const a = -y / v.y, b = (2.42 - y) / v.y
+    near = Math.max(near, Math.min(a, b))
+    far = Math.min(far, Math.max(a, b))
+  } else if (y < 0 || y > 2.42) return Infinity
+  return near <= far ? near : Infinity
+}
+
 export class Run {
   constructor(config, ui) {
     Object.assign(this, config, ui)
@@ -49,6 +74,8 @@ export class Run {
     this.bestStreak = 0
     this.rewards = []
     this.summits = 0
+    this.landings = 0
+    this.returns = 0
     this.xp = 0
     this.inv = Array(10).fill(0)
     this.hp = this.max
@@ -99,6 +126,7 @@ export class Run {
     this.surges = 0
     this.surgeAt = -1
     this.trailSprint = false
+    this.barrier = 0
     this.burstLight = new T.PointLight('#ffffff', 0, 8, 1.65)
     this.scene.add(this.burstLight)
     this.model = pilot(this.id, this.alt)
@@ -262,7 +290,7 @@ export class Run {
   action(o) {
     switch (o.type) {
       case 'Launch':
-        return 'Launch to ' + o.label
+        return (o.rotor ? 'Skyway to ' : 'Launch to ') + o.label
       case 'Cache':
         return 'Free cache · Defeat both elites for a bonus'
       case 'Gate':
@@ -314,6 +342,8 @@ export class Run {
       ' &nbsp; · &nbsp; XP ' + this.xp + ' / ' + this.need +
       ' &nbsp; · &nbsp; ' + this.streak + '× chain</p>' +
       (this.summits ? '<p>Summits cleared · ' + this.summits + '</p>' : '') +
+      (this.landings || this.returns ? '<p>Meteor strikes ' + this.landings +
+        ' &nbsp; · &nbsp; Shots returned ' + this.returns + '</p>' : '') +
       this.inv
         .map((n, i) => (n ? '<p>' + n + ' × ' + items[i][0] + ' — ' + items[i][1] + '</p>' : ''))
         .join('')
@@ -354,6 +384,7 @@ export class Run {
     return (this.drones.length - medics) + ' gunner / ' + medics + ' medic'
   }
   interact() {
+    if (this.flight && !this.done) return armLanding(this)
     let o = this.near()
     if (!o || this.done) return
     const cost = this.price(o),
@@ -600,8 +631,8 @@ export class Run {
     this.visited.add(stop.id)
     this.surges++
     const beacon = this.beacons.find(b => b.stop === stop)
-    tracer(this, beacon.model.position, this.p.clone().add(V(0, 1.2, 0)), '!#6cefff', 0.086, 0.35,
-      V(0, 1.8, 0), 0.13, 'star')
+    tracer(this, beacon.model.position, this.p.clone().add(V(0, 1.2, 0)), '!#04a8cb', 0.054, 0.35,
+      V(0, 1.8, 0), 0.13, 'lightning')
     this.say(stop.name + ' · Lightning charged')
     // Stop zero is already visited at deployment.
     if ((this.visited.size - 1) % 4 === 0) {
@@ -609,7 +640,7 @@ export class Run {
       this.say('Explored ' + (this.visited.size - 1) + ' new stops · Upgrade available')
     }
     this.tone(445, 0.27, 0.05, 'triangle', 1300)
-    shock(this, this.p, 4.8, '!#66eaff')
+    if (!this.barrier) shock(this, this.p, 4.8, '!#66eaff', false, 0.72)
   }
   // Base weapon damage keeps gear scaling and random crits from causing stun loops.
   pressureGuardian(e, base) {
@@ -777,7 +808,18 @@ export class Run {
         shockwave(this, this.p.clone().add(V(0, 1.2, 0)), '#62ffff', 2.4)
         this.tone(690, 0.12, 0.04, 'triangle', 1240)
         sparks(this, this.p.clone().add(V(0, 1.3, 0)), '!#7ff8ff', 0.72)
+        return true
       }
+      return
+    }
+    if (this.barrier > 0) {
+      this.barrier = 0
+      this.immune = 0.36
+      const center = this.p.clone().add(V(0, 1.2, 0))
+      shockwave(this, center, '#c185ff', 2.25)
+      sparks(this, center, '!#bf88ff', 1)
+      this.tone(520, 0.17, 0.06, 'triangle', 94)
+      this.say('Barrier absorbed hit')
       return
     }
     if (this.streak > 2) this.say('Momentum broken')
@@ -922,7 +964,7 @@ export class Run {
     rod(o, '!#fffbc1', V(), tail.clone().multiplyScalar(1.33), 0.26, 0.01)
     const corona = hoop(o, e.elite === 2 ? '!#bffaff' : '!#ff913e', 0, 0, 0, 1.42, 0.056)
     corona.quaternion.setFromUnitVectors(V(0, 0, 1), v.clone().normalize())
-    this.shots.push({ o, corona, v, life: 4, elite: e.elite, dmg: e.boss ? 21 : 11 })
+    this.shots.push({ o, corona, v, caster: e, life: 4, elite: e.elite, dmg: e.boss ? 21 : 11 })
   }
   cancelCue(e) {
     if (!e.cue) return
@@ -983,6 +1025,14 @@ export class Run {
       if (!c?.locked || e.hp <= 0 || !c.zones.some(z => this.inZone(z))) continue
       const seconds = c.wind + c.lock - c.elapsed
       if (!first || seconds < first.seconds) first = { kind: c.kind, seconds }
+    }
+    for (const shot of this.shots) {
+      const seconds = boltContact(this.p, shot, 0.82)
+      if (!Number.isFinite(seconds) || (first && seconds >= first.seconds)) continue
+      const from = shot.o.position
+      const contact = from.clone().addScaledVector(shot.v, seconds)
+      if (clearPath(from, contact, this.stage))
+        first = { kind: 'bolt', seconds, bearing: Math.atan2(-shot.v.x, shot.v.z) - this.yaw }
     }
     return first
   }
@@ -1176,15 +1226,23 @@ export class Run {
   }
   threats(dt) {
     for (let b of this.shots) {
+      const contact = boltContact(this.p, b, dt)
+      const p = b.o.position.addScaledVector(b.v, Math.min(contact, dt, b.life))
       b.life -= dt
       b.corona.scale.setScalar(1.36 + 0.25 * Math.sin(b.life * 22))
-      b.o.position.addScaledVector(b.v, dt)
-      let p = b.o.position
-      if (dist(this.p, p) < 0.88 && Math.abs(this.p.y + 1.21 - p.y) < 1.21) {
-        this.harm(b.dmg, b.elite, b.o.position.clone().sub(b.v))
+      if (p.y < this.ground(p.x, p.z)) b.life = 0
+      else if (Number.isFinite(contact)) {
+        const perfect = this.harm(b.dmg, b.elite, p.clone().sub(b.v))
+        const caster = b.caster
+        if (perfect && caster?.hp > 0 && clearPath(p, caster.p, this.stage)) {
+          this.returns++
+          this.say('Shot returned · Double base damage')
+          tracer(this, p, caster.p, '!#69ffd8', 0.088, 0.29, V(0, 1.3, 0), 0, 'arrow')
+          shockwave(this, caster.p, '#62fdd2', 1.9)
+          this.hit(caster, b.dmg * 2, 0, new Set(), p)
+        }
         b.life = 0
       }
-      if (p.y < this.ground(p.x, p.z)) b.life = 0
       if (b.life <= 0) {
         if (this.cam.position.distanceToSquared(p) > 8)
           sparks(this, p.clone(), b.elite === 2 ? '!#6de6ff' : '!#ff992c', 0.68)
@@ -1231,7 +1289,7 @@ export class Run {
     if (this.trailSprint) speed *= 1.25
     this.guard.visible = this.id === 7 && this.dash > 0
     if (!this.flight && !this.air && jumping) {
-      const pad = this.pads.find((o) => dist(o.p, this.p) < 2.35)
+      const pad = this.launchers.find((o) => dist(o.p, this.p) < 2.35)
       if (pad) launch(this, pad)
     }
     const flying = !!this.flight
@@ -1345,6 +1403,7 @@ export class Run {
     this.stats = scale(this.t, this.stage, this.loops, this.mode)
     for (let key of [
       'immune',
+      'barrier',
       'flash',
       'fire',
       'stealth',
