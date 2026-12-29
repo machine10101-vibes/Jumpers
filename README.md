@@ -14,6 +14,14 @@ npm start
 
 Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `npm run build` and open `dist/index.html` directly in a browser. The root HTML is the build template. Rebuild after editing source files.
 
+## Field tactics
+
+- Striker, Vesper and Orbit dash in the direction held on the stick or keyboard when you press utility. With no movement input, they dash forward. You can turn to aim during the dash.
+- A perfect evade or block grants a four-second counter window. The next attack that connects gains 40% base damage across its entire sequence. Misses, ongoing volleys, drones and item effects leave the counter available.
+- Hit guardians during windup to build stagger 60% faster. Filling the blue bar cancels a pending attack and exposes the guardian for 2.4 seconds. Direct hits deal 25% extra damage during exposure. Guardians resist further stagger for six seconds after recovery.
+- Visit four new stops in a region to bank an upgrade. Finding all eight beyond the arrival point awards another. Choose from three items with V or Upgrade. Unclaimed choices travel through gates.
+- At drone stations, choose a gunner that prioritizes your visible target within 29 m or a medic that heals 6 HP per pulse. Repair cells stay ready at full health.
+
 ## Controls
 
 | Action | Desktop | Touch |
@@ -44,15 +52,21 @@ Watch a creature’s stance as it lines up a strike. Crawlers draw back before l
 
 The red arc around the reticle points toward incoming damage. A brief orange flash shows which enemy took the hit. A critical hit gives a brighter flash and a larger gold number. White diagonal marks on the reticle confirm a hit. Gold marks signal a critical hit and red marks confirm a kill. Rewards arrive on the final hit, even while the creature is still falling.
 
+## Bestiary
+
+Open **Bestiary** in the hangar and use the region arrows to inspect a level. Choose a creature, drag to rotate it and use **Preview** to see the attack motion. Guardian previews cycle through rail, fan and slam. Left and right arrow keys switch creatures. Escape returns to the hangar.
+
+Every region has five ground hunters, five flying shooters, five heavy artillery units and a separate guardian. Each regular spawn cycle draws all 15 species before refilling. Scripted reinforcements draw separately, and Cinder and Frost remain modifiers. The same 15 body plans recur across the six regions with local names, materials and anatomy. Target a creature in combat to see its name above its health bar.
+
 ## Field guide
 
-- **Striker** uses twin pistols, a piercing shot, a dash and eight guided rockets.
+- **Striker** uses twin pistols, a piercing shot, a directional dash and eight guided rockets.
 - **Kestrel** tracks targets in a broad cone, splits shots, vaults and showers an area with arrows.
 - **Wraith** gets critical hits from stealth or behind a foe. Execution resets on a kill.
 - **Foundry** switches between a rotor cannon and explosive shells with independent equipment slots. Bulldoze and Shock Piston clear space.
 - **Lancer** links two spear cuts to a piercing wave. Jet Vault clears incoming strikes and Maelstrom ends in a slam.
 - **Comet** fires explosive shells, lays a line of blasts, uses recoil to escape and pulses a rail beam.
-- **Vesper** flings twin crescents every fourth attack. Move while dashing to choose the escape direction. Nightfall cuts six times.
+- **Vesper** flings twin crescents every fourth attack. Choose the escape direction as you dash. Nightfall cuts six times.
 - **Bastion** follows two hammer swings with a shockwave. Raise the shield to block damage for two seconds or break the ground in front of you.
 - **Orbit** pairs two star bolts with a gravity well, healing blink and delayed implosion.
 
@@ -98,7 +112,8 @@ Activate the gate and hold the perimeter for 27 cumulative seconds. Kill the gua
 - `rules.js` contains the kit data, item effects, scaling and economy rules.
 - `terrain.js` defines the shared height fields and portal sites. `traversal.js` places launch pads, summit caches and loot. `atlas.js` draws the terrain map.
 - `world.js` lays out the field. `scenery.js` builds the landmarks and `vista.js` shades the terrain and sky. The landscape and combat markers use the same height function.
-- `foes.js` and `models.js` assemble the characters. `lens.js` handles the finishing pass before the HUD.
+- `roster.js` defines regional species, spawns and attack timing. `bestiary.js` previews the game models and poses.
+- `foes.js`, `wildlife.js` and `models.js` assemble the characters. `lens.js` handles the finishing pass before the HUD.
 - `hud.js`, `icons.js` and `style.css` draw the interface.
 - The Node tests exercise rules and run transitions using stubbed rendering and audio. Visual quality, frame rates and encounter balance still need device playtesting.
 

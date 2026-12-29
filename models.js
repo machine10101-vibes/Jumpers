@@ -148,7 +148,7 @@ export function dispose(p) {
 }
 
 // A shared sculpted rig. Each cross section is [height, half width, depth, forward offset].
-function shellPart(parent, color, profile, n = 28) {
+export function shellPart(parent, color, profile, n = 28) {
   const v = [],
     idx = []
   for (let j = 0; j < profile.length; j++) {

@@ -8,6 +8,7 @@ import {
   maxZoom,
   stickVector,
 } from './controls.js'
+import { fieldGuide } from './bestiary.js'
 import { chart } from './atlas.js'
 import { lens } from './lens.js'
 import './style.css'
@@ -32,6 +33,7 @@ function createRenderer() {
 }
 const renderer = createRenderer()
 const finishFrame = lens(renderer)
+const guide = fieldGuide($)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFSoftShadowMap
 const cam = new T.PerspectiveCamera(36, 1, 0.05, 680)
@@ -397,9 +399,11 @@ function controls() {
     </div>
     <details class="playTips"><summary>Combat, exploration & graphics</summary>
       <p>Click the field to capture the mouse or drag to look. Escape releases it. Aim as the cyan ring fills. Hold Fire for combos. Step out of red lanes and jump over circles.</p>
-      <p>Evade a hit to recover 30% of your movement cooldown. Kill within 5.5 seconds to keep your chain. Every fifth kill earns a bounty. Taking a hit breaks the chain.</p>
+      <p>Dodge or block a hit to refund 30% of your movement cooldown. Land your next attack within 4 seconds for +40% damage.</p>
+      <p>Hit a guardian as it aims to fill the blue stagger bar faster. Fill it to interrupt the attack and deal 25% more weapon damage for 2.4 seconds.</p>
+      <p>Kill within 5.5 seconds to keep your chain. Every fifth kill earns a bounty. Taking a hit breaks the chain.</p>
       <p>Use the terrain map to study the hills. Jump or interact on cyan arrows to launch. Gold beams mark summit caches guarded by elites. Find the red-orange sparks above the gate, defeat the guardian and charge the dome. On stage five, set the route at an outer prong before activation.</p>
-      <p>Defeat both marked elites before leaving a region to earn a bonus upgrade. Tap Upgrade, press V or use Pause to choose one of three items. Earned choices carry over to your next region.</p>
+      <p>Defeat a pair of marked elites or visit four new stops to earn an upgrade. Tap Upgrade, press V or use Pause to choose one of three items. Earned choices carry over to your next region.</p>
       <p>High uses native resolution, Ultra supersamples where possible, and Adaptive scales to frame time.</p>
     </details>`,
     [['Back', run ? pause : null, true]],
@@ -562,6 +566,10 @@ canvas.addEventListener(
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
+  if (guide.open) {
+    guide.key(e.key)
+    return
+  }
   if (modal) {
     if (e.repeat) return
     if (e.code === 'KeyM' && document.querySelector('.atlas')) {
@@ -741,7 +749,8 @@ function loop(now) {
         resize()
       }
     }
-    if (run) {
+    if (guide.open) guide.render(renderer, dt)
+    else if (run) {
       run.step(dt)
       renderer.render(run.scene, cam)
     } else {

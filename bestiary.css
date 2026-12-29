@@ -1,0 +1,208 @@
+#bestiary {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 69% 43%, transparent 18%, #090e22ab 80%),
+    linear-gradient(90deg, #090c19bd, transparent 54%);
+}
+
+.guideTop,
+.guideRoster,
+.guideCaption,
+#specimen {
+  position: absolute;
+  pointer-events: auto;
+}
+#guideOpen {
+  color: #ffbd8a;
+}
+.guideTop {
+  top: 3%;
+  left: 4%;
+  right: 4%;
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+}
+.guideTop strong,
+.guideCaption h2 {
+  font: italic 900 3rem/0.96 var(--h);
+  text-transform: uppercase;
+}
+.guideTop span {
+  margin-left: auto;
+  color: var(--accent);
+  font: 700 1.32rem var(--h);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.guideRoster {
+  left: 4%;
+  width: 35%;
+  top: 15%;
+  bottom: 6%;
+  display: grid;
+  grid-template-rows: 16% 1fr;
+  gap: 2%;
+}
+.guideNav {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  text-align: center;
+}
+.guideNav button {
+  width: 14%;
+  padding: 0;
+  font-size: 2.5rem;
+}
+.guideNav div {
+  align-self: center;
+}
+.guideNav strong {
+  display: block;
+  font: 700 2.25rem var(--h);
+  text-transform: uppercase;
+}
+#bestiary small {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font: 700 1.18rem var(--h);
+}
+#guideList {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(6, 1fr);
+  gap: 0.38rem;
+}
+#guideList button {
+  font-size: clamp(11px, 1.32rem, 26px);
+  letter-spacing: 0.013em;
+  line-height: 1.03;
+  padding: 0.12rem 0.35rem;
+  background: #101627cc;
+}
+#guideList button:last-child {
+  grid-column: 1/-1;
+  color: var(--accent);
+  letter-spacing: 0.07em;
+}
+#guideList button:last-child:before {
+  content: '◆  Guardian   /   ';
+}
+#guideList button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #0c0e15;
+}
+#guideList button:hover {
+  border-color: var(--accent);
+}
+#specimen {
+  inset: 10% 0 24% 39%;
+  cursor: grab;
+}
+#specimen:active {
+  cursor: grabbing;
+}
+.guideCaption {
+  left: 39%;
+  right: 0;
+  text-align: center;
+  bottom: 4%;
+}
+.guideCaption h2 {
+  margin: 0.49rem 0 0.94rem;
+  font-size: 3.48rem;
+}
+#replayAttack {
+  min-width: 15rem;
+  border-color: var(--accent);
+  padding: 0.66rem;
+  font-size: 1.48rem;
+}
+@media (max-aspect-ratio: 11/10) {
+  #guideOpen {
+    position: fixed;
+    bottom: 2.1%;
+    left: 3%;
+    padding: 0.75rem 1rem;
+    font-size: min(1.4rem, 3.5vw);
+  }
+  .guideTop {
+    top: 1.6%;
+  }
+  .guideTop span {
+    font-size: 1.04rem;
+  }
+  .guideTop strong {
+    font-size: 2rem;
+  }
+  #specimen {
+    inset: 8.3% 0 64.4% 0;
+  }
+  .guideCaption {
+    bottom: 53%;
+    left: 0;
+  }
+  .guideCaption h2 {
+    font-size: 2.48rem;
+    margin: 0.22rem 0 0.52rem;
+  }
+  #replayAttack {
+    font-size: 1.28rem;
+    padding: 0.48rem;
+  }
+  .guideRoster {
+    width: auto;
+    inset: 48.5% 4% 2%;
+  }
+  #guideList button {
+    font-size: clamp(11px, 1.26rem, 23px);
+  }
+  #bestiary {
+    background: linear-gradient(transparent 19%, #070b19de 60%);
+  }
+}
+
+@media (max-height: 610px) and (max-aspect-ratio: 11/10) {
+  .guideCaption h2 {
+    font-size: 2rem;
+  }
+  #specimen {
+    inset: 9% 0 67%;
+  }
+  .guideNav strong {
+    font-size: 1.6rem;
+  }
+  #guideList button {
+    font-size: 10px;
+  }
+  .guideTop span {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  .guideTop button,
+  #guideOpen {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  #replayAttack {
+    font-size: 12px;
+    min-width: 115px;
+  }
+  .guideCaption h2 {
+    font-size: 22px;
+  }
+  #bestiary small {
+    font-size: 10px;
+  }
+  .guideTop span {
+    font-size: 10px;
+  }
+  #specimen {
+    inset: 11% 0 27% 39%;
+  }
+}

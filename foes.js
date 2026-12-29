@@ -1,4 +1,6 @@
 import { V, tau, group, orb, rock, plate, box, cyl, hoop, rod, bake, sides } from './models.js'
+import { rosters } from './roster.js'
+import { finish, buildBody, regionalFeatures, guardian } from './wildlife.js'
 import { glow } from './world.js'
 const { sin, cos } = Math
 export const lords = [
@@ -9,21 +11,19 @@ export const lords = [
   'Sun Eater',
   'Regent of Silence',
 ]
-export function beast(type, stage, elite) {
+export function beast(type, stage, elite, mob = rosters[stage][type * 5]) {
   const p = group(),
     boss = type === 3
-  const c =
-    elite === 1
-      ? '#f8491a'
-      : elite === 2
-        ? '#1acfff'
-        : boss
-          ? ['#d28841', '#cf3b28', '#8accff', '#904cd9', '#f6ac40', '#d9d9ff'][stage]
-          : ['#bca477', '#ff722e', '#67589a'][type]
+  const colors = !boss && finish(mob, elite)
+  const c = boss ? ['#d28841', '#cf3b28', '#8accff', '#904cd9', '#f6ac40', '#d9d9ff'][stage] : colors.shell
   const d = '#201831',
-    l = elite === 2 ? '!#83ffff' : '!#fff0a1',
+    l = boss ? '!#fff0a1' : colors.light,
     fire = elite === 2 ? '!#10ddff' : '!#ff373a'
-  if (type === 0) {
+  p.name = boss ? lords[stage] : mob.name
+  const original = !boss && mob.id % 5 === 0
+  if (!boss && !original) {
+    buildBody(p, mob, colors)
+  } else if (type === 0) {
     orb(p, d, 0, 0, 0, 0.65, 0.43, 0.89)
     orb(p, c, 0, 0.212, -0.067, 0.847, 0.456, 1.01)
     orb(p, d, 0, 0.038, 0.774, 0.479, 0.249, 0.279)
@@ -56,7 +56,7 @@ export function beast(type, stage, elite) {
         const z = 0.456 - j * 0.43
         orb(
           p,
-          j === 0 ? '#ffde9d' : c,
+          j === 0 ? colors.trim : c,
           0.442 * s,
           0.38,
           z,
@@ -374,10 +374,18 @@ export function beast(type, stage, elite) {
       }
     } else if (stage === 1) {
       for (let j = 0; j < 4; j++)
-        hoop(mantle, j % 2 ? fire : d, 0, 0.3 + j * 0.33, 0, 1.48 - j * 0.14, 0.072, Math.PI / 2)
+        hoop(mantle, j % 2 ? fire : d, 0, 0.3 + j * 0.33, -0.82, 1.48 - j * 0.14, 0.038, Math.PI / 2)
     } else if (stage === 2 || stage === 3) {
-      orb(mantle, c, 0, 0.115, 0, 1.92, 1.036, 1.22)
-      hoop(mantle, l, 0, 0.052, 0, 1.64, 0.038, Math.PI / 2)
+      for (const side of sides) {
+        const trim = stage === 2 ? '#baf3ff' : '#cc72fa'
+        for (let j = 0; j < 4; j++) {
+          const x = side * (0.91 + j * 0.245), y = 0.31 - j * 0.095
+          orb(mantle, j % 2 ? c : trim, x, y, -0.31, 0.343, 0.48, 0.84, 0.16, 0, -side * 0.26)
+          rock(mantle, d, x, y, 0.49, 0.117, 0.293, 0.102, 0, 0, -side * 0.26)
+          rock(mantle, l, x, y, 0.564, 0.045, 0.17, 0.047, 0, 0, -side * 0.26)
+        }
+      }
+      hoop(mantle, l, 0, 0.052, -0.85, 1.64, 0.021, Math.PI / 2)
       for (let j = 0; j < 12; j++) {
         let a = (j * tau) / 12
         rod(
@@ -557,13 +565,13 @@ export function beast(type, stage, elite) {
         )
       }
   }
-  if (type === 0)
+  if (original && type === 0)
     for (let s of sides)
       for (let i = 0; i < 3; i++) {
         rock(p, d, s * 0.558, 0.654, 0.493 - i * 0.431, 0.066, 0.039, 0.142, 0, 0, -0.41 * s)
         rock(p, l, s * 0.558, 0.689, 0.507 - i * 0.431, 0.024, 0.023, 0.071, 0, 0, -0.41 * s)
       }
-  if (type === 1) {
+  if (original && type === 1) {
     hoop(p, '#ffc387', 0, 0, 0.55, 0.233, 0.108)
     for (let j = 0; j < 8; j++)
       box(
@@ -580,7 +588,7 @@ export function beast(type, stage, elite) {
         (-j * tau) / 8,
       )
   }
-  if (type === 2)
+  if (original && type === 2)
     for (let s of sides)
       for (let j = 0; j < 3; j++)
         box(
@@ -596,6 +604,8 @@ export function beast(type, stage, elite) {
           0,
           s * 0.314,
         )
+  if (boss) guardian(p, stage, c)
+  else regionalFeatures(p, mob, colors)
   if (elite)
     for (let s of sides) {
       const y = type === 2 ? 0.475 : 0.543
@@ -626,8 +636,12 @@ export function beast(type, stage, elite) {
             -s * (0.23 + 0.176 * j),
           )
     }
-  if (elite || type === 1 || boss)
-    glow(p, elite === 2 || (boss && stage === 1) ? '#26beff' : '#ff4632', 0, 0.1, 0.746, 2.7)
+  if (elite || type === 1 || boss) {
+    const color = elite === 2 ? '#26beff' : elite === 1 ? '#ff4632'
+      : boss ? ['#deff66', '#26beff', '#75f9ff', '#fa57fc', '#ff9531', '#bd9cff'][stage]
+      : colors.light.slice(1)
+    p.userData.aura = glow(p, color, 0, boss ? 0.24 : 0.1, 0.746, boss ? 2.7 : 1.8)
+  }
   bake(p)
   p.traverse((o) => {
     if (o.isMesh) o.castShadow = o.receiveShadow = true

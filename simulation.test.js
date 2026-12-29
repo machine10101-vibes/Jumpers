@@ -138,6 +138,7 @@ test('all nine pilots can deploy and attacks only damage after a windup', () => 
       e = dummy(r)
     for (let i of [0, 1, 3, 2, 4]) {
       const hp = e.hp
+      if (i === 4 && r.activeGear === 0) r.hp = r.max - 1
       assert.equal(r.skill(i), true, kits[id].name + ' skill ' + i)
       assert.ok(r.cd[i] > 0)
       if (i === 2 || i === 4 || (id === 3 && i === 3)) continue
@@ -1201,4 +1202,236 @@ test('both finishes, elite silhouettes and guardian trim have finite bounds', ()
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) check(beast(i, 0, j))
   for (let i = 0; i < 6; i++) check(beast(3, i, 0))
   for (const role of ['Gunner', 'Medic']) check(station('Drone', role))
+})
+
+test('all six stages rotate 15 different regular mobs before repeating, independently of the guardian and reinforcements', async () => {
+  const { rosters } = await import('./roster.js')
+  const { lords } = await import('./foes.js')
+  const r = game()
+  const names = new Set()
+  for (let stage = 0; stage < 6; stage++) {
+    if (stage) {
+      r.stage = stage
+      r.enter()
+    }
+    r.step(0.016)
+    // The moon starts its boss automatically.
+    if (!r.boss) r.activate()
+    assert.equal(r.boss.visual.name, lords[stage])
+    assert.equal(r.boss.mob, null)
+    assert.equal(r.boss.visual.userData.fins.length, 2)
+    const pack = r.enemies.filter(e => !e.boss)
+    assert.equal(pack.length, 4)
+    for (let type = 0; type < 3; type++) {
+      const add = r.spawn(type, undefined, undefined, true)
+      assert.equal(add.mob.type, type)
+      assert.ok(add.elite)
+    }
+    while (pack.length < 15) pack.push(r.spawn())
+    assert.equal(new Set(pack.map(e => e.mob.form)).size, 15)
+    assert.deepEqual(new Set(pack.map(e => e.mob)), new Set(rosters[stage]))
+    for (let i = 0; i < 15; i += 3) {
+      assert.deepEqual(pack.slice(i, i + 3).map(e => e.type).sort(), [0, 1, 2])
+    }
+    for (const e of pack) {
+      names.add(e.visual.name)
+      assert.equal(e.visual.name, e.mob.name)
+      assert.ok(e.hp > 0)
+      r.prepare(e)
+      assert.equal(e.cue.kind, ['bite', 'bolt', 'mortar'][e.type])
+      r.enemyStep(e, e.cue.wind + 0.01)
+      assert.ok(e.cue.locked)
+      r.enemyStep(e, e.cue.lock)
+      assert.equal(e.cue, null)
+      assert.equal(e.attacks, 1)
+      assert.ok(e.cd > 0)
+      e.visual.updateMatrixWorld(true)
+      e.visual.traverse(child => {
+        assert.ok(child.matrixWorld.elements.every(Number.isFinite), e.visual.name)
+        if (child.isMesh) {
+          child.geometry.computeBoundingSphere()
+          assert.ok(Number.isFinite(child.geometry.boundingSphere.radius), e.visual.name)
+        }
+      })
+    }
+  }
+  assert.equal(names.size, 90)
+  dispose(r.scene)
+})
+
+test('directional dash captures a tap and travels the same distance at different frame rates', () => {
+  const r = game()
+  r.spawnIn = 999
+  r.enemies = []
+  const start = r.p.clone()
+  for (const dt of [1 / 24, 1 / 60, 1 / 120]) {
+    r.p.copy(start)
+    r.yaw = 0
+    r.cd[2] = 0
+    r.press('KeyD')
+    r.press('ShiftLeft')
+    r.keys.clear()
+    r.step(dt)
+    r.yaw = Math.PI
+    while (r.dash > 0) r.step(dt)
+    assert.ok(Math.abs(r.p.x - start.x - 39 * 0.233) < 1e-6)
+    assert.equal(r.p.z, start.z)
+  }
+  r.yaw = 0
+  r.joy = [-0.5, -0.5]
+  for (const id of [0, 6, 8]) {
+    r.id = id
+    assert.ok(r.dashVector().distanceTo(new T.Vector3(-1, 0, 1).normalize()) < 1e-6)
+  }
+  r.id = 5
+  assert.equal(r.dashVector().z, 1)
+})
+
+test('perfect blocks empower a single new attack sequence, preserving misses and excluding procs', () => {
+  const r = game(7), e = dummy(r)
+  r.inv[2] = 10
+  r.cast = { released: true }
+  r.skill(2)
+  r.harm(10)
+  const until = r.counterUntil
+  assert.equal(until, r.t + 4)
+  r.strike(e, 10)
+  r.hit(e, 10)
+  assert.equal(e.max - e.hp, 40)
+  r.cast = {}
+  r.strike(null, 10)
+  assert.equal(r.counterUntil, until)
+  r.cast = {}
+  r.strike(e, 10)
+  r.strike(e, 10)
+  assert.equal(e.max - e.hp, 96)
+  assert.equal(r.counters, 1)
+  r.cast = {}
+  r.strike(e, 10)
+  assert.equal(e.max - e.hp, 116)
+  r.cd[2] = 0
+  r.skill(2)
+  r.harm(10)
+  r.t += 4.1
+  r.strike(e, 10)
+  assert.equal(r.counters, 1)
+})
+
+test('guardian stagger interrupts a locked rail, exposes the boss and prevents repeat breaks', () => {
+  const r = game(), e = r.boss = dummy(r, 3, 11)
+  e.cd = r.immune = 0
+  r.inv[2] = 10
+  r.hit(e, 800)
+  assert.equal(e.stagger, 0)
+  advance(r, 0.76)
+  const cue = e.cue
+  assert.ok(cue.locked)
+  r.strike(e, 200)
+  assert.ok(e.stagger > 0.8 && e.stagger < 1)
+  r.blast(e.p, 3, 40, 1)
+  assert.equal(e.cue, null)
+  assert.equal(cue.ray.parent, null)
+  assert.ok(cue.zones.every(z => !z.o.parent))
+  assert.equal(e.stun, 2.4)
+  assert.equal(r.breaks, 1)
+  const hp = e.hp
+  r.strike(e, 100)
+  assert.equal(hp - e.hp, 250)
+  advance(r, 2.5)
+  assert.equal(r.hp, r.max)
+  assert.ok(e.stun <= 0)
+  r.strike(e, 500)
+  assert.equal(e.stagger, 0)
+  r.t = e.resistUntil
+  r.strike(e, 500)
+  assert.equal(r.breaks, 2)
+})
+
+test('packs spread, ranged mobs back away and locked casters hold position', () => {
+  const r = game(), a = dummy(r, 0, 1.3)
+  const b = r.spawn(0, a.p.x, a.p.z)
+  const ranged = r.spawn(2, r.p.x, r.p.z + 3)
+  for (const e of [a, b, ranged]) e.cd = 999
+  advance(r, 0.36)
+  assert.ok(a.p.distanceTo(b.p) > 0.8)
+  assert.ok(ranged.p.z > r.p.z + 3.1)
+  ranged.cd = 0
+  advance(r, 0.56)
+  assert.ok(ranged.cue.locked)
+  const { x, z } = ranged.p
+  r.spawn(2, x, z)
+  advance(r, 0.1)
+  assert.equal(ranged.p.x, x)
+  assert.equal(ranged.p.z, z)
+})
+
+test('repair is saved at full health and drone recruitment only charges for a confirmed role', () => {
+  const r = game()
+  r.press('KeyQ')
+  r.keys.clear()
+  r.step(0.02)
+  assert.equal(r.cd[4], 0)
+  assert.equal(r.buffer.has(4), false)
+  r.hp -= 10
+  assert.ok(r.skill(4))
+  assert.equal(r.hp, r.max)
+  const o = r.objects.find(o => o.type === 'Drone')
+  r.p.copy(o.p)
+  r.lock = noop
+  r.gold = 500
+  let actions
+  r.popup = (_, __, options) => { actions = options }
+  r.interact()
+  actions[2][1]()
+  assert.equal(r.gold, 500)
+  assert.equal(r.drones.length, 0)
+  r.interact()
+  const price = r.price(o)
+  actions[1][1]()
+  actions[0][1]()
+  assert.equal(r.gold, 500 - price)
+  assert.equal(r.drones.length, 1)
+  assert.ok(r.drones[0].healer)
+  r.stage++
+  r.enter()
+  r.hp -= 10
+  r.droneCD = 0
+  r.step(0.02)
+  assert.equal(r.hp, r.max - 4)
+})
+
+test('each set of four new stops banks one choice that carries through a gate', () => {
+  const r = game()
+  for (const stop of r.network.stops) {
+    r.p.set(stop.x, r.ground(stop.x, stop.z), stop.z)
+    r.visitStop()
+    r.visitStop()
+    assert.equal(r.rewards.length, Math.floor((r.visited.size - 1) / 4))
+  }
+  assert.equal(r.surges, 8)
+  r.stage++
+  r.enter()
+  assert.equal(r.visited.size, 1)
+  assert.equal(r.rewards.length, 2)
+  for (const offers of r.rewards) assert.equal(new Set(offers).size, 3)
+})
+
+test('gunner follows a visible aimed target then falls back when it leaves range', () => {
+  const r = game()
+  const aimed = dummy(r, 0, 10)
+  const close = r.spawn(0, r.p.x + 4, r.p.z - 1)
+  const model = station('Drone', 'Gunner')
+  r.scene.add(model)
+  r.drones.push({ model, healer: false })
+  r.droneCD = 0
+  r.step(0.02)
+  assert.ok(r.target === aimed)
+  assert.ok(aimed.hp < aimed.max)
+  assert.equal(close.hp, close.max)
+  aimed.p.z -= 40
+  const before = aimed.hp
+  r.droneCD = 0
+  r.step(0.02)
+  assert.equal(aimed.hp, before)
+  assert.ok(close.hp < close.max)
 })
