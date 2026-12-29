@@ -16,7 +16,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   overflow: hidden;
-  background: url(./splash.jpg) 74% center/cover no-repeat;
+  background: radial-gradient(ellipse at 75% 50%, #883c28, #151726 60%);
 }
 main {
   text-align: center;
@@ -75,88 +75,32 @@ main button {
 .signIn main {
   display: none;
 }
-.entry::backdrop {
-  background: linear-gradient(90deg, #050712a6, transparent 72%);
-  backdrop-filter: none;
+body > .survivorCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-.entry {
-  margin: auto 0 auto max(5vw, env(safe-area-inset-left));
-  width: min(445px, 47vw);
-  max-height: 94vh;
-  max-height: 94dvh;
-  border-radius: 4px;
-  padding: clamp(16px, 3.6vh, 30px);
-  background: linear-gradient(153deg, #232937f5, #0c101bed);
+#bootStage {
+  position: absolute;
+  inset: 8% 2% 8% 50%;
+  touch-action: none;
 }
-.entry h2 {
-  outline: none !important;
-}
-.entry .guest {
-  display: block;
-  margin: 4px auto 0;
-  font:
-    600 15px Barlow,
-    sans-serif;
-  text-transform: none;
-  color: #c2d1e6;
-  letter-spacing: 0;
-  padding: 8px;
-}
-.entry .pilotFlip {
-  color: #ff9c63;
-}
-.entry form > p {
-  display: none;
-}
-@media (max-height: 580px) {
-  .entry {
-    padding: 12px 18px;
-  }
-  .entry h2 {
-    margin: 3px 0 6px;
-    font-size: 32px;
-  }
-  .entry label {
-    margin: 4px 0;
-    font-size: 13px;
-  }
-  .entry input {
-    padding: 7px 10px;
-    margin-top: 2px;
-  }
-  .entry .pilotTip {
-    font-size: 12px;
-    margin: 6px 0;
-    line-height: 1.2;
-  }
-  .entry .pilotGo {
-    padding: 9px;
-    margin-top: 6px;
-  }
-  .entry .pilotFlip,
-  .entry .guest {
-    width: 50%;
-    display: inline-block;
-    font-size: 13px;
-    letter-spacing: 0;
-    padding: 9px 0 1px;
-    margin: 0;
-  }
+main {
+  position: relative;
+  background: radial-gradient(ellipse, #070919bd, transparent 72%);
 }
 @media (max-aspect-ratio: 11/10) {
   body {
     justify-content: center;
+    align-items: end;
   }
   main {
     flex-basis: 95%;
+    margin-bottom: 5vh;
   }
-  .entry {
-    width: min(440px, 88vw);
-    margin: auto;
-  }
-}
-@media (max-height: 580px) {
-  .entry .guest {
-    float: right;
+  #bootStage {
+    inset: 3% 0 36%;
   }
 }

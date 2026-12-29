@@ -9,6 +9,7 @@
     </style>
   </head>
   <body>
+    <div id="bootStage"></div>
     <main>
       <svg viewBox="0 0 48 45">
         <path d="M0 24 24 1l24 23-24-10zM5 36l19-17 19 17-19-7zM17 42l7-9 7 9z" />
@@ -29,7 +30,7 @@
         KEY = __PUBKEY__,
         ROOT = 'https://machine10101-vibes.github.io/Jumpers/download/'
       const CACHE = 'jumpers.verified.v1',
-        HOST = 1
+        HOST = 2
       const bytes = (s) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0))
       const state = document.getElementById('state')
       async function verify(entry) {

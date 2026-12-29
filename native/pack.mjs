@@ -8,7 +8,7 @@ if (!dir || !Number.isSafeInteger(build) || build < 1)
 const file = (p) => read(p, 'utf8')
 const pub = file('native/update-public.pem')
 const html = file('dist/index.html')
-const shell = 1
+const shell = 2
 const padding = constants.RSA_PKCS1_PSS_PADDING
 const message = Buffer.from(build + '\n' + shell + '\n' + html)
 const key = createPrivateKey({
@@ -37,12 +37,12 @@ const login = await bundle({
   minify: true,
   write: false,
   legalComments: 'inline',
-  loader: { '.woff2': 'dataurl', '.jpg': 'dataurl' },
+  loader: { '.woff2': 'dataurl' },
 })
 const part = (suffix) => login.outputFiles.find((f) => f.path.endsWith(suffix)).text
 const bootstrap = file('native/shell.html')
   .replace('/*LOGIN_STYLE*/', () => part('.css'))
-  .replace('/*LOGIN_JS*/', () => part('.js'))
+  .replace('/*LOGIN_JS*/', () => part('.js').replace(/<\/script/gi, '<\\/script'))
   .replace(
     '__PUBKEY__',
     JSON.stringify(

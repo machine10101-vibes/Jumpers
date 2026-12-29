@@ -1,3 +1,4 @@
+import { showcase } from './launch/scene.js'
 import './profile.css'
 import { active, pilotKey, sessionKey } from './session.js'
 export { settingKey } from './session.js'
@@ -15,9 +16,9 @@ async function derive(pass, salt) {
     ),
   )
 }
-export function profiles(trigger, enter) {
+export function profiles(trigger, enter, preview) {
   const ui = document.createElement('dialog')
-  ui.className = 'pilotLogin'
+  ui.className = 'pilotLogin survivorLogin'
   ui.setAttribute('aria-labelledby', 'pilotTitle')
   ui.innerHTML = `<form><button class="pilotX" type="button" aria-label="Close">×</button>
  <div class="pilotEyebrow">JUMPERS &nbsp; / &nbsp; LOCAL PILOT</div>
@@ -29,7 +30,16 @@ export function profiles(trigger, enter) {
  <p class="pilotTip">Use a unique passphrase of at least 8 characters. Local profiles have no recovery or cloud sync.</p>
  </div>
  <div role="alert"></div><button type="submit" class="pilotGo"></button><button type="button" class="pilotFlip"></button>
- </form>`
+ </form>
+ <div class="pilotStage">
+   <div class="pilotOrbit" aria-label="Drag to rotate survivor" role="img"></div>
+   <div class="pilotControls">
+     <button type="button" class="pilotPrev" aria-label="Previous survivor">‹</button>
+     <div><small></small><strong></strong></div>
+     <button type="button" class="pilotNext" aria-label="Next survivor">›</button>
+     <button type="button" class="pilotAuto"></button>
+   </div>
+ </div>`
   document.body.append(ui)
   const $ = (s) => ui.querySelector(s),
     form = $('form'),
@@ -50,12 +60,47 @@ export function profiles(trigger, enter) {
         ? 'I already have a pilot'
         : 'Create a local pilot'
   }
+  let detach
+  function stopPreview() {
+    detach?.()
+    detach = null
+  }
+  function open() {
+    stopPreview()
+    show()
+    ui.showModal()
+    try {
+      const scene = preview || showcase()
+      ui.classList.remove('noScene')
+      $('.pilotPrev').onclick = () => scene.step(-1)
+      $('.pilotNext').onclick = () => scene.step(1)
+      detach = scene.mount({
+        host: ui,
+        area: $('.pilotOrbit'),
+        toggle: $('.pilotAuto'),
+        update(k) {
+          $('.pilotControls small').textContent = k.role
+          $('.pilotControls strong').textContent = k.name
+        },
+      })
+      ui.onkeydown = (e) => {
+        if (e.target.tagName === 'INPUT' || e.isComposing) return
+        if (e.key === 'ArrowLeft') scene.step(-1)
+        if (e.key === 'ArrowRight') scene.step(1)
+      }
+    } catch (error) {
+      console.error(error)
+      ui.classList.add('noScene')
+    }
+  }
+  function proceed() {
+    stopPreview()
+    ui.close()
+    enter()
+  }
   if (trigger) {
     if (active) trigger.textContent = active.name
-    trigger.onclick = () => {
-      show()
-      ui.showModal()
-    }
+    trigger.onclick = open
   } else {
     ui.classList.add('entry')
     $('.pilotX').remove()
@@ -66,18 +111,20 @@ export function profiles(trigger, enter) {
     guest.type = 'button'
     guest.textContent = 'Play as guest'
     guest.onclick = () => {
-      if (!go.disabled) {
-        ui.close()
-        enter()
-      }
+      if (!go.disabled) proceed()
     }
     form.append(guest)
     ui.oncancel = (e) => e.preventDefault()
-    show()
-    ui.showModal()
+    open()
   }
   if (trigger) $('.pilotX').onclick = () => ui.close()
-  ui.onclose = () => form.reset()
+  ui.onclose = () => {
+    if (ui.open) return
+    stopPreview()
+    ui.onkeydown = null
+    $('.pilotPrev').onclick = $('.pilotNext').onclick = null
+    form.reset()
+  }
   flip.onclick = () => {
     if (active) {
       sessionStorage.removeItem(sessionKey)
@@ -91,7 +138,7 @@ export function profiles(trigger, enter) {
   }
   form.onsubmit = async (e) => {
     e.preventDefault()
-    if (active) return enter()
+    if (active) return proceed()
     if (go.disabled) return
     go.disabled = flip.disabled = true
     error.textContent = ''
@@ -118,8 +165,7 @@ export function profiles(trigger, enter) {
         return
       }
       sessionStorage.setItem(sessionKey, JSON.stringify({ id, proof }))
-      ui.close()
-      enter()
+      proceed()
     } catch {
       error.textContent = 'Local profiles need secure storage. Enable site data or play as a guest.'
     } finally {

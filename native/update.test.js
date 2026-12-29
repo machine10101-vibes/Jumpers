@@ -89,7 +89,7 @@ test('modified game, version, launcher requirement and cache are rejected', asyn
   }
 })
 test('a launcher upgrade offers an explicit choice', async () => {
-  const { screen, controls } = await load(release(2, 'updated', 2))
+  const { screen, controls } = await load(release(2, 'updated', 3))
   assert.equal(screen.playing, undefined)
   assert.equal(controls.open.hidden, false)
   controls.continue.onclick()

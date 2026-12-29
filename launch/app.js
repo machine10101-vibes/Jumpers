@@ -44,40 +44,43 @@ $('copyUrl').onclick = async () => {
     $('downloadNote').textContent = 'Copy the selected address and open it in your browser.'
   }
 }
-const login = profiles($('login'), () => location.assign($('play').href))
-const area = document.querySelector('.rotate')
-let current = 0,
-  display = () => {}
-try {
-  display = showcase($('horizon'), area)
-} catch (error) {
-  console.error(error)
-  $('no3d').hidden = false
-}
+let preview
 const dots = kits.map((k, i) => {
   const b = document.createElement('button')
   b.title = k.name
   b.setAttribute('aria-label', 'Preview ' + k.name)
-  b.onclick = () => show(i)
+  b.onclick = () => preview.select(i)
   $('dots').append(b)
   return b
 })
-function show(i) {
-  current = (i + kits.length) % kits.length
-  const k = kits[current]
-  $('role').textContent = k.role
-  $('name').textContent = k.name
-  dots.forEach((b, j) => b.setAttribute('aria-pressed', current === j))
-  display(current)
+try {
+  preview = showcase()
+  preview.mount({
+    host: document.querySelector('.shell'),
+    area: document.querySelector('.rotate'),
+    landing: true,
+    toggle: $('auto'),
+    blocked: () => guide.open || getFile.open,
+    update(k, current, paused) {
+      $('survivorCaption').setAttribute('aria-live', paused ? 'polite' : 'off')
+      $('role').textContent = k.role
+      $('name').textContent = k.name
+      dots.forEach((b, j) => b.setAttribute('aria-pressed', current === j))
+    },
+  })
+} catch (error) {
+  console.error(error)
+  $('no3d').hidden = false
+  document.querySelector('.switch').hidden = true
 }
-$('prev').onclick = () => show(current - 1)
-$('next').onclick = () => show(current + 1)
+const login = profiles($('login'), () => location.assign($('play').href), preview)
+$('prev').onclick = () => preview.step(-1)
+$('next').onclick = () => preview.step(1)
 window.onkeydown = (e) => {
-  if (guide.open || getFile.open || login.open) return
-  if (e.key === 'ArrowRight') show(current + 1)
-  if (e.key === 'ArrowLeft') show(current - 1)
+  if (!preview || guide.open || getFile.open || login.open) return
+  if (e.key === 'ArrowRight') preview.step(1)
+  if (e.key === 'ArrowLeft') preview.step(-1)
 }
-show(0)
 let audio
 $('sound').onclick = async () => {
   if (!audio) {

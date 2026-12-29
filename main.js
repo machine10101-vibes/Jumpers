@@ -568,6 +568,7 @@ canvas.addEventListener(
 )
 
 window.addEventListener('keydown', (e) => {
+  if (login.open) return
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return
   if (guide.open) {
     guide.key(e.key)
@@ -736,7 +737,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
 function loop(now) {
   let dt = Math.min(0.065, (now - last) / 1000)
   last = now
-  if (!modal) {
+  if (!modal && !login.open) {
     time += dt
     // Only scale the WebGL buffer. Overlay and text stay at display resolution.
     if (run && preset === 2) {
@@ -765,7 +766,7 @@ function loop(now) {
   }
   requestAnimationFrame(loop)
 }
-profiles($('pilotLogin'), () => location.reload())
+const login = profiles($('pilotLogin'), () => location.reload())
 portraits()
 lobby()
 requestAnimationFrame(loop)

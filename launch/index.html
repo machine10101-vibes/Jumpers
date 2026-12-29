@@ -27,7 +27,6 @@
     </svg>
     <div class="shell">
       <div class="sky" aria-hidden="true"></div>
-      <canvas id="horizon" aria-hidden="true"></canvas>
       <div class="shade"></div>
       <header>
         <div class="brand">
@@ -115,14 +114,14 @@
               <button id="prev" aria-label="Previous pilot">
                 <svg><use href="#arrow" /></svg>
               </button>
-              <div aria-live="polite">
+              <div id="survivorCaption">
                 <span id="role">GUNNER</span><strong id="name">STRIKER</strong>
               </div>
               <button id="next" aria-label="Next pilot">
                 <svg><use href="#arrow" /></svg>
               </button>
             </div>
-            <div id="dots"></div>
+            <div class="playback"><div id="dots"></div><button id="auto" type="button"></button></div>
           </div>
         </section>
       </main>

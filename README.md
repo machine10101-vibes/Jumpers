@@ -129,7 +129,7 @@ Three.js uses the MIT license. Barlow and Barlow Condensed use the SIL Open Font
 
 ## Download and sign in
 
-[Download Jumpers](https://machine10101-vibes.github.io/Jumpers/download/) or [play in a browser](https://machine10101-vibes.github.io/Jumpers/). Run `npm run landing` before `npm start` to preview the page at /download/ locally. The APK opens the loading screen and then pilot login. The Windows portable app and web game allow login in the hangar.
+[Download Jumpers](https://machine10101-vibes.github.io/Jumpers/download/) or [play in a browser](https://machine10101-vibes.github.io/Jumpers/). Run `npm run landing` before `npm start` to preview the page at /download/ locally. The landing page and login share a live 3D preview that cycles through all nine survivors every six seconds. Drag to turn, use the arrows to switch, or pause to keep a survivor on screen. Reduced motion starts paused. Previewing a survivor leaves the saved loadout intact. The APK opens the loading screen and then pilot login. The Windows portable app and web game allow login in the hangar.
 
 Pilots keep their settings and loadouts in local storage. A passphrase selects a local profile and does not protect against someone with access to the device or browser storage. Guest preferences use the original keys. Clearing app data deletes local profiles. There is no remote account, password recovery or sync between apps.
 

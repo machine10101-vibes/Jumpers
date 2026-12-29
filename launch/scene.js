@@ -1,3 +1,5 @@
+import { kits } from '../rules.js'
+import { rotation } from './rotation.js'
 import * as T from 'three'
 import { pilot, pose, dispose, V, group, box, rock, hoop, cyl, bake, put } from '../models.js'
 import { glow, shadow } from '../world.js'
@@ -49,7 +51,10 @@ function sky() {
   mesh.renderOrder = -1000
   return mesh
 }
-export function showcase(canvas, area) {
+export function showcase() {
+  const canvas = document.createElement('canvas')
+  canvas.className = 'survivorCanvas'
+  canvas.setAttribute('aria-hidden', 'true')
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -208,6 +213,10 @@ export function showcase(canvas, area) {
   }
   bake(sparks)
   const hero = group(scene)
+  const reel = rotation(kits.length, still.matches)
+  const events = new AbortController()
+  const observer = new ResizeObserver(resize)
+  let surface, handlers
   let m,
     spin = -0.48,
     yaw = -0.48,
@@ -218,23 +227,39 @@ export function showcase(canvas, area) {
     view = 0,
     prev = 0,
     changeAt = 0
-  function change(index) {
+  function announce() {
+    const { toggle, update } = surface
+    if (toggle) {
+      toggle.title = reel.paused ? 'Resume survivor rotation' : 'Pause survivor rotation'
+      toggle.setAttribute('aria-label', toggle.title)
+      toggle.dataset.paused = String(reel.paused)
+    }
+    update?.(kits[view], view, reel.paused)
+  }
+  function select(index) {
+    reel.select(index)
+    change()
+  }
+  function change() {
+    const index = reel.index
     if (m) dispose(m.root)
     m = pilot(index)
     hero.add(m.root)
     view = index
-    spin = index === 7 ? 0.24 : -0.5
-    yaw = spin - 0.38
+    spin = index === 7 ? 0.24 : index === 4 ? -0.72 : -0.5
+    yaw = spin - (still.matches ? 0 : 0.52)
     changeAt = performance.now()
-    if (index === 4) spin = -0.72
+    announce()
   }
   function frame(t) {
     const reduced = still.matches
     const seconds = reduced ? 1 : t / 1000
-    const move = Math.min(1, (t - changeAt) / 540)
+    const move = T.MathUtils.clamp((t - changeAt) / 540, 0, 1)
     const smooth = 1 - Math.pow(1 - move, 3)
-    const k = 1 - Math.exp(-13 * Math.min((t - prev) * 0.001, 0.09))
+    const dt = T.MathUtils.clamp((t - prev) * 0.001, 0, 0.09)
+    const k = 1 - Math.exp(-13 * dt)
     prev = t
+    if (!reel.paused && !down && !reduced) spin += dt * 0.18
     yaw += (spin - yaw) * k
     pose(m, seconds)
     if (view === 0) {
@@ -246,7 +271,7 @@ export function showcase(canvas, area) {
       m.arms[1].rotation.z = 0.24
       m.arms[1].rotation.x = 0.39
     }
-    hero.rotation.y = yaw + 0.105 * sin(seconds * 0.72)
+    hero.rotation.y = yaw
     hero.rotation.x = pitch
     hero.position.y = 0.024 + (reduced ? 0 : 0.19 * (1 - smooth))
     ring.rotation.z = seconds * 0.046
@@ -261,11 +286,20 @@ export function showcase(canvas, area) {
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
+    if (!w || !h) return
+    const { area, landing } = surface
     const compact = mobile.matches,
       low = short.matches && !compact
-    const cx = compact ? 0.5 : 0.74
-    const cy = compact ? ((area.getBoundingClientRect().bottom - 50 + 64) * 0.5) / h : 0.462
-    const span = compact ? (2.94 * h) / Math.max(235, area.clientHeight - 22) : low ? 4.37 : 4.15
+    const bounds = area.getBoundingClientRect()
+    const rect = canvas.getBoundingClientRect()
+    let cx = (bounds.left + bounds.width / 2 - rect.left) / w
+    let cy = (bounds.top + bounds.height / 2 - rect.top) / h
+    let span = (3.25 * h) / Math.max(1, Math.min(bounds.height, bounds.width * 1.25))
+    if (landing) {
+      cx = compact ? 0.5 : 0.74
+      cy = compact ? (bounds.bottom - rect.top + 14) * 0.5 / h : 0.462
+      span = compact ? (2.94 * h) / Math.max(235, bounds.height - 22) : low ? 4.37 : 4.15
+    }
     cam.aspect = w / h
     cam.position.set(0, 1.85, span / (2 * Math.tan((cam.fov * PI) / 360)))
     cam.setViewOffset(w, h, (0.5 - cx) * w, (0.5 - cy) * h, w, h)
@@ -281,36 +315,80 @@ export function showcase(canvas, area) {
     renderer.render(back, cam)
     renderer.setRenderTarget(null)
   }
-  area.onpointerdown = (e) => {
-    down = { x: e.clientX, y: e.clientY, spin }
-    area.setPointerCapture(e.pointerId)
-  }
-  area.onpointermove = (e) => {
-    if (down) {
-      spin = down.spin + (e.clientX - down.x) * 0.012
-      pitch = T.MathUtils.clamp((e.clientY - down.y) * 0.002, -0.12, 0.12)
-    }
-  }
-  area.onlostpointercapture = () => {
+  // Move the same WebGL context between the page and its modal. This also
+  // keeps a hand-picked survivor, viewing angle and pause state intact.
+  function mount(next) {
+    const previous = surface
+    surface = next
+    const { area, host, toggle } = next
+    handlers?.abort()
+    handlers = new AbortController()
+    const options = { signal: handlers.signal }
+    observer.disconnect()
     down = null
     pitch = 0
+    host.prepend(canvas)
+    area.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || e.button !== 0) return
+      down = { x: e.clientX, y: e.clientY, spin, id: e.pointerId }
+      reel.select(view)
+      area.setPointerCapture(e.pointerId)
+    }, options)
+    area.addEventListener('pointermove', (e) => {
+      if (down?.id !== e.pointerId) return
+      spin = down.spin + (e.clientX - down.x) * 0.012
+      pitch = T.MathUtils.clamp((e.clientY - down.y) * 0.002, -0.12, 0.12)
+    }, options)
+    area.addEventListener('lostpointercapture', () => {
+      down = null
+      pitch = 0
+    }, options)
+    toggle?.addEventListener('click', () => {
+      reel.pause(!reel.paused)
+      announce()
+    }, options)
+    observer.observe(canvas)
+    observer.observe(area)
+    if (!m) change()
+    else announce()
+    resize()
+    return () => (previous ? mount(previous) : destroy())
   }
+  function destroy() {
+    renderer.setAnimationLoop(null)
+    handlers?.abort()
+    events.abort()
+    observer.disconnect()
+    dispose(scene)
+    target.dispose()
+    for (const mesh of [portal, skybox]) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    renderer.dispose()
+    renderer.forceContextLoss()
+    canvas.remove()
+  }
+  const options = { signal: events.signal }
   window.addEventListener('pointermove', (e) => {
     px = e.clientX / innerWidth - 0.5
     py = e.clientY / innerHeight - 0.5
-  })
-  window.addEventListener('resize', resize)
-  resize()
+  }, options)
+  document.addEventListener('visibilitychange', () => reel.tick(performance.now(), true), options)
+  still.addEventListener('change', () => {
+    reel.pause(still.matches)
+    announce()
+  }, options)
   let last = -100
   renderer.setAnimationLoop((t) => {
-    if (!m || document.hidden) return
-    if (
-      t - last <
-      1000 / (still.matches && !down && t - changeAt > 1000 ? 8 : mobile.matches ? 30 : 60) - 1
-    )
-      return
+    if (!m) return
+    const hidden = document.hidden || surface.blocked?.()
+    if (reel.tick(t, hidden || down)) change()
+    const idle = still.matches && !down && t - changeAt > 1000
+    const fps = idle ? 8 : mobile.matches || short.matches ? 30 : 60
+    if (hidden || t - last < 1000 / fps - 1) return
     last = t
     frame(t)
   })
-  return change
+  return { mount, select, step: (direction) => select(view + direction), destroy }
 }

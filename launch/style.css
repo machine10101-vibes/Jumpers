@@ -63,7 +63,7 @@ svg {
   position: relative;
 }
 .sky,
-#horizon,
+.shell > .survivorCanvas,
 .shade {
   position: absolute;
   inset: 0;
@@ -75,7 +75,7 @@ svg {
   z-index: -4;
   background: radial-gradient(ellipse at 77% 50%, #d47847, #3a2939 33%, #0a101d 65%);
 }
-#horizon {
+.shell > .survivorCanvas {
   z-index: -3;
 }
 .shade {
@@ -640,4 +640,20 @@ footer {
 }
 #downloadNote:not(:empty) {
   margin-top: 10px;
+}
+.playback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.playback #dots {
+  margin: 0;
+}
+#auto {
+  width: 36px;
+  height: 36px;
+  color: #ffb17c;
+  font: bold 15px Arial;
+  text-shadow: 0 2px 5px #000;
 }
