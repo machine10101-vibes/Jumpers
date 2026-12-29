@@ -1,3 +1,4 @@
+import { profiles, settingKey } from './profile.js'
 import {
   defaultPitch,
   defaults,
@@ -78,8 +79,8 @@ const config = { id: 0, mode: 1, equip: 0, alt: false, mods: [false, false, fals
 const presets = ['High', 'Ultra', 'Adaptive']
 let preset = 0
 try {
-  preset = Math.max(0, presets.indexOf(localStorage.getItem('jumpers.graphics')))
-  const saved = JSON.parse(localStorage.getItem('jumpers.preferences'))
+  preset = Math.max(0, presets.indexOf(localStorage.getItem(settingKey('graphics'))))
+  const saved = JSON.parse(localStorage.getItem(settingKey('preferences')))
   if (saved) {
     if (Number.isInteger(saved.id) && kits[saved.id]) config.id = saved.id
     if (Number.isInteger(saved.equip) && gear[saved.equip]) config.equip = saved.equip
@@ -91,7 +92,7 @@ try {
 function remember() {
   const { id, equip, alt, shake } = config
   try {
-    localStorage.setItem('jumpers.preferences', JSON.stringify({ id, equip, alt, shake, sound }))
+    localStorage.setItem(settingKey('preferences'), JSON.stringify({ id, equip, alt, shake, sound }))
   } catch {}
 }
 const qualityName = () => 'Graphics · ' + presets[preset]
@@ -99,7 +100,7 @@ $('graphics').textContent = qualityName()
 function cycleQuality() {
   preset = (preset + 1) % presets.length
   try {
-    localStorage.setItem('jumpers.graphics', presets[preset])
+    localStorage.setItem(settingKey('graphics'), presets[preset])
   } catch {}
   $('graphics').textContent = qualityName()
   quality = 1
@@ -764,6 +765,7 @@ function loop(now) {
   }
   requestAnimationFrame(loop)
 }
+profiles($('pilotLogin'), () => location.reload())
 portraits()
 lobby()
 requestAnimationFrame(loop)

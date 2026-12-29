@@ -126,3 +126,34 @@ Activate the gate and hold the perimeter for 27 cumulative seconds. Kill the gua
 - The Node tests exercise rules and run transitions using stubbed rendering and audio. Visual quality, frame rates and encounter balance still need device playtesting.
 
 Three.js uses the MIT license. Barlow and Barlow Condensed use the SIL Open Font License. The build embeds their notices in the standalone page.
+
+## Download and sign in
+
+[Download Jumpers](https://machine10101-vibes.github.io/Jumpers/download/) or [play in a browser](https://machine10101-vibes.github.io/Jumpers/). Run `npm run landing` before `npm start` to preview the page at /download/ locally. The APK opens the loading screen and then pilot login. The Windows portable app and web game allow login in the hangar.
+
+Pilots keep their settings and loadouts in local storage. A passphrase selects a local profile and does not protect against someone with access to the device or browser storage. Guest preferences use the original keys. Clearing app data deletes local profiles. There is no remote account, password recovery or sync between apps.
+
+## Publishing updates
+
+Use Node 22+, npm ci and npm test from the source checkout. Keep the private signing directory outside the checkout. Set JUMPERS_KEYS to its absolute path. It contains the encrypted update.pem, jumpers.p12 (alias jumpers) and a file named password containing the passphrase. The public verification key in native/update-public.pem must match the original installed launcher.
+
+For a game-only update, run the following with an unused, increasing integer in place of 2.
+
+```sh
+npm run build
+node native/pack.mjs 2
+```
+
+Publish dist/index.html, dist/download/build-2.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
+
+Both launchers start with a self-contained game. They check the release manifest at startup, verify the game and metadata with RSA-PSS/SHA-256, and reverify the cached copy offline. They fall back to the included game without a valid update. Keep the HTML below 4 MB. Native launcher changes require a new download and consent. When announcing one, bump HOST in native/shell.html and shell in native/pack.mjs, increment the Android manifest versionCode and versionName, and update the Windows VERSIONINFO. Maintain game compatibility with the previous launcher during the transition.
+
+## Rebuilding both launchers
+
+Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, Build Tools 35, Zig 0.13.0 and the extracted Microsoft.Web.WebView2 1.0.2903.40 NuGet SDK. Set these variables as absolute paths.
+
+- ANDROID_JAR points to android.jar. BUILD_TOOLS points to the directory containing aapt2, d8, zipalign and apksigner. Optionally set ECJ_JAR to the Eclipse compiler jar to use it in place of javac.
+- ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
+- Set JUMPERS_KEYS privately as described above.
+
+Run `npm run release -- 3` with a fresh build number. In addition to the three game files, publish only download/index.html, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.

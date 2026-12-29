@@ -1,3 +1,4 @@
+import { settingKey } from './session.js'
 // Store the requested distance, never a temporary change from a wall or sprint.
 export const defaults = Object.freeze({
   zoom: 0,
@@ -10,7 +11,7 @@ export const maxZoom = 30
 export const baseDistance = 7.53
 export const defaultPitch = 0.151
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
-const storageKey = 'jumpers.controls'
+const storageKey = settingKey('controls')
 export function loadControls() {
   const settings = { ...defaults }
   try {
