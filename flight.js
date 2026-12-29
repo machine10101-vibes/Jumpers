@@ -4,7 +4,7 @@ import { glow } from './world.js'
 
 // Hitscan weapons leave the full path on the contact frame. A hot pulse
 // runs down that path while the wake cools, without adding travel latency.
-const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5, lightning: 6 }
+const profiles = { round: 0, arrow: 1, shell: 2, star: 3, blade: 4, rail: 5, lightning: 6, jet: 7 }
 const strip = new T.PlaneGeometry(1, 1, 112, 1)
 const vertexShader = `
   uniform vec3 start, end, bend;
@@ -49,6 +49,12 @@ const fragmentShader = `
     float flow=sin(26.*u-14.*age)*.27;
     float braid=1.-smoothstep(.0,.09,abs(v.y-flow));
     float halo=pow(max(0.,1.-d),2.);
+    if(profile==7){
+      float opacity=(1.-age)*(1.-u)*smoothstep(2.8,5.1,depth);
+      gl_FragColor=vec4(mix(tint,vec3(1.),core*.53),opacity*(.65*core+.78*halo));
+      #include <colorspace_fragment>
+      return;
+    }
     if(profile==6){
       float line=1.-smoothstep(.05,.23,d);
       vec3 color=mix(tint,vec3(.7,1.,1.),line*(.64+.36*pulse));
@@ -102,7 +108,7 @@ export function tracer(r, a, b, color, width, life, bend = V(), noise = 0, profi
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    blending: profile === 'lightning' ? T.NormalBlending : T.AdditiveBlending,
+    blending: profile === 'lightning' || profile === 'jet' ? T.NormalBlending : T.AdditiveBlending,
     vertexShader,
     fragmentShader,
   })

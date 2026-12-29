@@ -276,13 +276,14 @@ export function gateSite(stage, random = Math.random) {
 export function routes(i) {
   const { stops, names, spokes, launch, supplies } = regions[i],
     pads = [],
+    skyways = [],
     caches = [2, 4, 6].map((k) => {
       // Keep the landing clear and leave the return pads within reach.
       const [x, z] = stops[k],
         scale = 1 + 4.6 / hypot(x, z)
       return [x * scale, z * scale]
     })
-  function connect(a, b) {
+  function connect(a, b, links = pads) {
     const [x, z] = stops[a],
       [u, v] = stops[b],
       d = hypot(u - x, v - z)
@@ -291,7 +292,7 @@ export function routes(i) {
       const [east, north] = launch[u < 0 ? 0 : 1]
       from = [east, START - north]
     }
-    pads.push({ from, to: [u, v], label: names[b], start: a, end: b })
+    links.push({ from, to: [u, v], label: names[b], start: a, end: b })
   }
   for (let k = 0; k < 8; k++) {
     const next = (k + 1) % 8
@@ -300,9 +301,12 @@ export function routes(i) {
     if (spokes.includes(k)) {
       connect(k, 8)
       connect(8, k)
+    } else if (k !== 0) {
+      connect(k, 8, skyways)
+      connect(8, k, skyways)
     }
   }
-  return { pads, caches, supplies, stops: stops.map(([x, z], id) => ({ id, x, z, name: names[id] })) }
+  return { pads, skyways, caches, supplies, stops: stops.map(([x, z], id) => ({ id, x, z, name: names[id] })) }
 }
 
 // The map, ground material and running bonus share one route network.
@@ -310,7 +314,7 @@ export function routes(i) {
 const networks = []
 export function network(stage) {
   if (networks[stage]) return networks[stage]
-  const { stops, pads } = routes(stage)
+  const { stops, pads, skyways } = routes(stage)
   const paths = []
   const field = new Float32Array((STEPS + 1) ** 2).fill(8)
   const rocks = obstacles(stage)
@@ -336,7 +340,10 @@ export function network(stage) {
       const trial = points.map((p, k) => {
         if (k <= 1 || k >= points.length - 2) return p
         const f = (k - 1) / samples
-        const shift = offset * sin(Math.PI * f)
+        // Keep short detours near the central arches local so the far
+        // end of a spoke cannot swing into a grove on the outer ridge.
+        const envelope = end === 8 ? 1 - smooth(15, 39, (1 - f) * length) : 1
+        const shift = offset * sin(Math.PI * f) * envelope
         return { x: p.x + shift * (v - z) / length, z: p.z - shift * (u - x) / length }
       })
       if (trial.every(p => rocks.every(o => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 > (o.radius + 3.2) ** 2))) {
@@ -362,7 +369,7 @@ export function network(stage) {
       }
     }
   }
-  return (networks[stage] = { stops, paths, field })
+  return (networks[stage] = { stops, paths, skyways, field })
 }
 export const trailDistance = (x, z, stage) => sample(network(stage).field, x, z)
 
@@ -596,11 +603,11 @@ const outcrops = []
 export function groves(i) {
   if (outcrops[i]) return outcrops[i]
   const result = [],
-    { pads, caches } = routes(i)
+    { pads, skyways, caches } = routes(i)
   let seed = 1913 + 149 * i
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const sites = clearings(i)
-  const lines = pads.map((p) => [p.from, p.to])
+  const lines = [...pads, ...skyways].map((p) => [p.from, p.to])
   for (const site of sites) for (const summit of caches) lines.push([site, summit])
   for (let j = 0; j < 1450 && result.length < 48; j++) {
     const x = 282 * rand() - 141,

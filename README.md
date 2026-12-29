@@ -36,8 +36,10 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 | Utility and special | Shift and R | Move and Skill |
 | Equipment | Q | Gear |
 | Interact | E | Use |
-| Read terrain map | M | Pause → Terrain map |
-| Take a cyan launch pad | Space or E | Up arrow or Use |
+| Read terrain map | M | Map |
+| Zoom and move the map | Wheel and drag | Pinch and drag |
+| Take a launch pad or skyway | Space or E | Up arrow or Use |
+| Arm a meteor strike | Press E again in gold | Tap Use in gold |
 | Pause and inspect build | P or Tab | Pause icon |
 
 Open **Controls & view** from the hangar or pause menu to set camera distance, adjust mouse and touch sensitivity separately, invert vertical aiming or switch F between hold and toggle. Preferences are saved in this browser when local storage is available. Zoom increases camera distance by up to 30%. The touch magnifier cycles through the original view, +15% and +30%. The camera moves closer near obstacles and returns to your chosen distance when clear.
@@ -47,6 +49,8 @@ Desktop play supports landscape, square and portrait windows. Resize during a ru
 Click the field to capture the mouse. Escape releases it. The simulation pauses in inventory and trade menus. Reloading ends the run.
 
 ## Reading combat
+
+A chevron near the reticle points toward a bolt that will hit if you stay put. It turns red in the last 0.35 seconds. Sidestep it or time your movement skill to catch it. If the first perfect evade of that skill catches a bolt, it returns twice the bolt’s base damage to its shooter while the shooter is alive and in sight. Deflections and meteor strikes leave your lightning charges intact.
 
 Watch a creature’s stance as it lines up a strike. Crawlers draw back before lunging. Wisps aim and fold their vanes. Guardians lift both arms before a ground slam. Move when the warning locks. A stunned creature drops its attack. Watch the shell arc toward a mortar circle. Each red line in a guardian fan shows one incoming shot.
 
@@ -84,6 +88,10 @@ The scrapper converts up to ten copies of one item into scrap. A printer exchang
 
 Press M or tap Map to inspect the nine stops in a region. Select a stop on the terrain or a connecting route in the side panel. The map tracks visited stops and unopened summit caches. Cyan edges mark trails where sprinting is 25% faster.
 
+Zoom up to 4× to separate nearby launch pads. Use Fit to see the full region again. Dashed violet routes connect rotating skyway rings at the central junction and three outer stops in each region. Each ring has a return trip.
+
+During a launch, watch the marker below your pilot. Press E or tap Use during the gold section to arm a meteor strike. Landing deals 60 base damage to visible enemies within 10 m, stuns surviving regular enemies for 1.2 seconds and grants a barrier that absorbs one hit within eight seconds. Dashing out of flight cancels the strike.
+
 Approach a hovering blue beacon on foot or land at a new stop to gain a lightning charge. Your next successful attack adds 32 base damage and arcs to up to two visible enemies within 12 m of the target. Charges stack for the current region. Drones and item effects leave them available for your attacks.
 
 Each region spans about 302 m on a side (91,260 m²). Climb on foot or use the 24 cyan launch pads to follow the outer ridges or cross the center. Each route has a return pad. You can fire in flight. Each of the three golden summit caches offers a free item and summons two elites when opened.
@@ -99,7 +107,7 @@ Keep kills within 5.5 seconds of each other to collect a bounty every fifth kill
 - Vesper Fields has curling ridges and gullies lined with giant lantern flowers.
 - The Hollow Moon has overlapping impact craters and fractured columns.
 
-The read-only map shows elevation, launch pads and your position. The gate moves between five possible clearings each visit. Scout for the red-orange particles rising above it. There are no waypoints or gate markers.
+The map shows elevation, launch pads and your position. The gate moves between five possible clearings each visit. Scout for the red-orange particles rising above it. There are no waypoints or gate markers.
 
 Activate the gate and hold the perimeter for 27 cumulative seconds. Kill the guardian and interact again to jump. Pressure rises with elapsed time and stages. On the fifth stage use an outer prong **before** activation to choose a harder Planet loop with more loot stations. Leave it aligned to the Moon to fight the Regent of Silence.
 

@@ -1,4 +1,5 @@
 import { clearPath } from './terrain.js'
+import { descent } from './traversal.js'
 import { tau } from './models.js'
 import { regions } from './world.js'
 import { lords } from './foes.js'
@@ -94,6 +95,7 @@ export function draw(r) {
         )
         .join('') +
       (r.summitEnemies ? '<div class="trial">◆ Summit elites · ' + r.summitEnemies + ' left</div>' : '') +
+      (r.barrier > 0 ? '<div class="ward">◇ Barrier · ' + Math.ceil(r.barrier) + 's</div>' : '') +
       (r.surges ? '<div class="surge">' + icon('bolt') + 'Lightning ×' + r.surges + '</div>' : '') +
       (r.boost > 0 ? '<div class="surge">Overclock · ' + Math.ceil(r.boost) + 's</div>' : '') +
       (r.trailSprint ? '<div class="surge">Trail sprint +25%</div>' : ''),
@@ -105,9 +107,9 @@ export function draw(r) {
     '<b class="' + style + '">' + title + '</b><span>' + hint + '</span>'
   let status = ''
   if (threat) {
-    const lane = threat.kind === 'rail'
+    const lane = threat.kind === 'rail' || threat.kind === 'bolt'
     status = state('danger', lane ? 'Sidestep' : 'Jump or dodge',
-      ({ rail: 'Rail', slam: 'Slam', bite: 'Bite', mortar: 'Mortar' })[threat.kind] +
+      ({ rail: 'Rail', bolt: 'Bolt', slam: 'Slam', bite: 'Bite', mortar: 'Mortar' })[threat.kind] +
       ' · ' + (Math.ceil(threat.seconds * 10) / 10).toFixed(1) + 's')
   } else if (r.flash > 0) status = state('danger', '−' + r.lastLoss + ' HP', 'Hit taken')
   else if (r.counterUntil > t) status = state('ready', 'Counter +40%',
@@ -166,13 +168,19 @@ export function draw(r) {
       .map((n, i) => (n ? '<div>' + icon(items[i][2]) + '<b>×' + n + '</b></div>' : ''))
       .join(''),
   )
-  let obj = r.near()
-  html(
-    'prompt',
-    obj && !(obj.type === 'Gate' && (moon || (boss && !r.charged)))
-      ? (r.touch ? 'USE' : '[ E ]') + ' &nbsp; ' + r.action(obj)
-      : '',
-  )
+  const f = r.flight
+  const use = r.touch ? 'USE' : '[ E ]'
+  if (f) {
+    const ready = f.age >= descent * f.duration
+    const message = f.armed ? 'Meteor armed' : ready ? use + ' · Strike now' : use + ' in gold'
+    html('prompt', '<div class="landing ' + (f.armed ? 'armed' : ready ? 'window' : '') +
+      '"><span>' + f.label + '</span><b>' + message + '</b><i style="--start:' + descent * 100 +
+      '%"><em style="left:' + Math.floor(100 * f.age / f.duration) + '%"></em></i></div>')
+  } else {
+    const obj = r.near()
+    html('prompt', obj && !(obj.type === 'Gate' && (moon || (boss && !r.charged)))
+      ? use + ' &nbsp; ' + r.action(obj) : '')
+  }
   html('feed', r.log.slice(r.touch ? -2 : -4).map((l) => l.text).join('<br>'))
   let age = t - r.started
   html(
@@ -223,9 +231,10 @@ export function draw(r) {
     if (o.type === 'Launch' || o.type === 'Cache') {
       const lift = o.type === 'Launch'
       if (d > (lift ? 25 : 39) || d < 3) continue
-      const q = project(o.p, lift ? 3.1 : 4.8)
+      const q = project(o.p, o.rotor ? 5.55 : lift ? 3.1 : 4.8)
       if (q && clearPath(p, o.p, stage, 2, lift ? 3 : 5))
-        text(...q, lift ? '↑ ' + o.label : '◆ Free cache', lift ? '#92ffff' : '#ffdb67', 14)
+        text(...q, o.rotor ? '◈ ' + o.label : lift ? '↑ ' + o.label : '◆ Free cache',
+          o.rotor ? '#e7bcff' : lift ? '#92ffff' : '#ffdb67', 14)
       continue
     }
     if (d > 18 || !clearPath(p, o.p, stage, 2, 1.3)) continue
@@ -265,6 +274,8 @@ export function draw(r) {
       text(x, y - 5, labels.filter(Boolean).join(' · '), e.trial ? '#ffd15c' : '#ffe9bc', 13)
     }
   }
+  // Reserve short rows for overlapping hits without covering the reticle.
+  const rows = []
   for (let n of r.numbers) {
     let q = project(n.p)
     if (q) {
@@ -274,9 +285,15 @@ export function draw(r) {
       const label = (n.electric ? 'ϟ ' : '') + (n.crit ? 'CRIT ' : '') + n.dmg +
         (n.hits > 1 ? ' · ' + n.hits + ' hits' : '')
       const lift = n.electric ? 62 : n.crit ? 39 : 17
-      text(q[0] + drift * s, q[1] - (lift + 7 * Math.sin(pop * Math.PI)) * s, label,
-        n.electric ? '#7dfaff' : n.crit ? '#ffdd55' : 'white',
-        (n.crit || n.electric ? 22 : 18) * (1 + 0.32 * pop ** 2))
+      const font = (n.crit || n.electric ? 22 : 18) * (1 + 0.32 * pop ** 2)
+      const half = Math.min(w / 2, (0.24 * label.length + 0.36) * font * s)
+      const x = Math.min(w - half, Math.max(half, q[0] + drift * s))
+      let y = q[1] - (lift + 7 * Math.sin(pop * Math.PI)) * s
+      for (let j = 0; j < 4 && rows.some(row =>
+        Math.abs(row.x - x) < half + row.half && Math.abs(row.y - y) < 21 * s); j++) y -= 23 * s
+      y = Math.max(font * s, y)
+      rows.push({ x, y, half })
+      text(x, y, label, n.electric ? '#7dfaff' : n.crit ? '#ffdd55' : 'white', font)
       c.globalAlpha = 1
     }
   }
@@ -297,6 +314,23 @@ export function draw(r) {
   }
   let x = w / 2,
     y = h / 2
+  if (threat?.kind === 'bolt') {
+    c.save()
+    c.translate(x, y)
+    c.rotate(threat.bearing)
+    const radius = (38 + 39 * threat.seconds) * s
+    c.strokeStyle = '#270d21'
+    c.lineWidth = 7 * s
+    c.beginPath()
+    c.moveTo(-9 * s, -radius + 6 * s)
+    c.lineTo(0, -radius)
+    c.lineTo(9 * s, -radius + 6 * s)
+    c.stroke()
+    c.strokeStyle = threat.seconds < 0.35 ? '#ff5349' : '#ffdd69'
+    c.lineWidth = 3.6 * s
+    c.stroke()
+    c.restore()
+  }
   c.lineWidth = 2 * s
   c.strokeStyle = r.target ? '#ffb643' : 'white'
   c.shadowColor = '#081024'
