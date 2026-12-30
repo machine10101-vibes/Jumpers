@@ -7,8 +7,10 @@ if (!dir || !Number.isSafeInteger(build) || build < 1)
   throw Error('Set JUMPERS_KEYS and supply an increasing build number')
 const file = (p) => read(p, 'utf8')
 const pub = file('native/update-public.pem')
-const html = file('dist/index.html')
-const shell = 2
+const html = file('dist/index.html').replace(/data-game-build="\d+"/, 'data-game-build="' + build + '"')
+if (!html.includes('data-game-build="' + build + '"')) throw Error('Missing game build tag')
+// This is the minimum compatible updater protocol, independent of the native APK version.
+const shell = 1
 const padding = constants.RSA_PKCS1_PSS_PADDING
 const message = Buffer.from(build + '\n' + shell + '\n' + html)
 const key = createPrivateKey({
@@ -27,6 +29,7 @@ if (
   throw Error('Wrong signing key')
 mkdirSync('dist/download', { recursive: true })
 mkdirSync('dist/assets', { recursive: true })
+write('dist/index.html', html)
 write('dist/download/release.json', JSON.stringify({ build, shell, signature }))
 write('dist/download/build-' + build + '.html', html)
 const login = await bundle({
