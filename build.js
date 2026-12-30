@@ -12,7 +12,7 @@ const files = (
     write: false,
     bundle: true,
     minify: true,
-    loader: { '.woff2': 'dataurl' },
+    loader: { '.woff2': 'dataurl', '.pem': 'text' },
     legalComments: 'inline',
   })
 ).outputFiles

@@ -95,3 +95,63 @@ test('a launcher upgrade offers an explicit choice', async () => {
   controls.continue.onclick()
   assert.equal(screen.playing, 'updated')
 })
+
+import { gameUpdates } from './game-updates.js'
+
+function background() {
+  const state = { calls: [], notices: [], saved: 'previous', remote: release(6, 'new game') }
+  const updates = gameUpdates({
+    build: 5, key,
+    request: async (url, options) => {
+      assert.equal(options.cache, 'no-store')
+      assert.equal(options.credentials, 'omit')
+      state.calls.push(url.split('/').at(-1))
+      if (state.offline) throw Error('offline')
+      return { ok: true, json: () => state.remote, text: () => state.remote.html }
+    },
+    storage: { setItem(k, value) {
+      assert.equal(k, 'jumpers.verified.v1')
+      if (state.full) throw Error('storage full')
+      state.saved = value
+    } },
+    schedule(fn, ms) { state.next = fn; state.delay = ms },
+    cancel() {},
+    ready: value => state.notices.push(value),
+  })
+  return { ...updates, state }
+}
+
+test('foreground checks coalesce, stage one signed game and leave the current session alone', async () => {
+  const { check, state } = background()
+  await Promise.all([check(), check(), check()])
+  assert.deepEqual(state.calls, ['release.json', 'build-6.html'])
+  assert.deepEqual(state.notices, [6])
+  assert.equal(state.delay, 900000)
+  await state.next()
+  state.remote = release(5, 'old')
+  await check()
+  assert.deepEqual(state.calls.slice(2), ['release.json', 'release.json'])
+  const result = await load(null, state.saved, true)
+  assert.equal(result.screen.playing, undefined)
+  result.start()
+  assert.equal(result.screen.playing, 'new game')
+})
+
+test('background updater preserves offline data on failures and recovers without a restart', async () => {
+  const { check, state } = background()
+  state.offline = true
+  await check()
+  assert.equal(state.delay, 60000)
+  state.offline = false
+  state.remote.html = 'unexpected data'
+  await state.next()
+  assert.equal(state.saved, 'previous')
+  state.remote = release(6, 'new game')
+  state.full = true
+  await state.next()
+  assert.equal(state.saved, 'previous')
+  assert.deepEqual(state.notices, [])
+  state.full = false
+  await state.next()
+  assert.deepEqual(state.notices, [6])
+})

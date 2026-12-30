@@ -133,20 +133,29 @@ Three.js uses the MIT license. Barlow and Barlow Condensed use the SIL Open Font
 
 Pilots keep their settings and loadouts in local storage. A passphrase selects a local profile and does not protect against someone with access to the device or browser storage. Guest preferences use the original keys. Clearing app data deletes local profiles. There is no remote account, password recovery or sync between apps.
 
+## Android automatic updates
+
+- Existing players can install Jumpers 1.2.0 over the old APK once, keeping the same package and signing certificate. Keep the app installed to preserve profiles. Pre-1.2.0 launchers can fetch game updates but cannot download their own replacement.
+- A cold launch verifies the latest signed game before login. The game also checks when the connection returns, when the WebView becomes visible and periodically while open. A verified update replaces the cached copy atomically. The hangar offers a restart, or the next cold launch picks it up. A download never restarts an active run.
+- Android 1.2.0 checks for a newer APK at startup, on resume and every 15 minutes while open. A failed check retries after a minute. Downloads go to app-private cache. The app validates the published size and SHA-256 digest, exact package, higher version code and installed signer before offering **Install APK update** in the hangar.
+- Android asks for installation approval. If prompted to allow Jumpers as an installation source, return to the hangar and tap Install again. The app grants read access to the one staged APK only. There is no background service when Jumpers is closed.
+
 ## Publishing updates
 
 Use Node 22+, npm ci and npm test from the source checkout. Keep the private signing directory outside the checkout. Set JUMPERS_KEYS to its absolute path. It contains the encrypted update.pem, jumpers.p12 (alias jumpers) and a file named password containing the passphrase. The public verification key in native/update-public.pem must match the original installed launcher.
 
-For a game-only update, run the following with an unused, increasing integer in place of 2.
+For a game-only update, use an unused build number higher than the production manifest. The example uses 6.
 
 ```sh
 npm run build
-node native/pack.mjs 2
+node native/pack.mjs 6
 ```
 
-Publish dist/index.html, dist/download/build-2.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
+Publish dist/index.html, dist/download/build-6.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
 
-Both launchers start with a self-contained game. They check the release manifest at startup, verify the game and metadata with RSA-PSS/SHA-256, and reverify the cached copy offline. They fall back to the included game without a valid update. Keep the HTML below 4 MB. Native launcher changes require a new download and consent. When announcing one, bump HOST in native/shell.html and shell in native/pack.mjs, increment the Android manifest versionCode and versionName, and update the Windows VERSIONINFO. Maintain game compatibility with the previous launcher during the transition.
+Both launchers start with a self-contained game. They check the release manifest at startup, verify the game and metadata with RSA-PSS/SHA-256, and reverify the cached copy offline. They fall back to the included game without a valid update. Keep the HTML below 4 MB. Keep the signed shell field at the minimum compatible protocol. Raise it only when a game actually needs a newer launcher. HOST describes supported protocol, independent of Android versionCode or Windows VERSIONINFO.
+
+For an Android release, increment versionCode and versionName in native/android/AndroidManifest.xml, then run bash native/android/build.sh after packing. Publish download/android.json together with Jumpers.apk, the matching Android ZIP and refreshed checksums. Keep using the original signing certificate. For Windows-only launcher changes, update Windows VERSIONINFO and the Windows downloads. Maintain game compatibility with the previous launchers during the transition.
 
 ## Rebuilding both launchers
 
@@ -156,4 +165,4 @@ Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, B
 - ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
 - Set JUMPERS_KEYS privately as described above.
 
-Run `npm run release -- 3` with a fresh build number. In addition to the three game files, publish only download/index.html, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
+Run `npm run release -- 6` with a fresh build number. In addition to the three game files, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.

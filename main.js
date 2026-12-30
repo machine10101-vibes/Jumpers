@@ -1,3 +1,5 @@
+import { watchAndroid } from './native/game-updates.js'
+import updateKey from './native/update-public.pem'
 import { profiles, settingKey } from './profile.js'
 import {
   defaultPitch,
@@ -770,3 +772,4 @@ const login = profiles($('pilotLogin'), () => location.reload())
 portraits()
 lobby()
 requestAnimationFrame(loop)
+watchAndroid(updateKey)
