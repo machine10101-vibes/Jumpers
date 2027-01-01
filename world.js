@@ -1,3 +1,4 @@
+import {machine, dock} from './machines.js'
 import { height, HALF, STEPS, LIMIT, rimDistance, elevations, network } from './terrain.js'
 export { height }
 import { landmarks } from './scenery.js'
@@ -543,57 +544,29 @@ export function station(type, role = '') {
     hoop(g, metal, 0, 1.8, 0, 0.642, 0.08)
   } else if (type === 'Drone') {
     const medic = role === 'Medic'
-    if (role) c = medic ? '#50eba3' : '#ffab45'
+    if (role) c = role === 'Warden' ? '#ce99ff' : medic ? '#50eba3' : '#ffab45'
+    dock(g,role,c)
+    const body = role ? g : group(g,0,.54,0)
     for (const s of sides) {
-      hoop(g, metal, s * 0.542, 0.951, 0, 0.291, 0.118, PI / 2)
-      cyl(g, '!' + c, s * 0.542, 0.965, 0, 0.093, 0.069, 1, 12)
+      hoop(body, metal, s * 0.542, 0.951, 0, 0.291, 0.118, PI / 2)
+      cyl(body, '!' + c, s * 0.542, 0.965, 0, 0.093, 0.069, 1, 12)
       for (let j = 0; j < 3; j++)
-        box(g, c, s * 0.542, 0.96, 0, 0.046, 0.016, 0.525, 0, (j * PI) / 3)
+        box(body, c, s * 0.542, 0.96, 0, 0.046, 0.016, 0.525, 0, (j * PI) / 3)
       if (medic) {
         for (const a of [0, PI / 2])
-          box(g, '!#deffef', s * 0.543, 0.825, 0.282, 0.172, 0.049, 0.042, 0, 0, a)
-      } else if (role) {
-        cyl(g, metal, s * 0.34, 0.572, 0.274, 0.092, 0.402, 1, 10, PI / 2)
-        hoop(g, orange, s * 0.34, 0.572, 0.479, 0.066, 0.25)
+          box(body, '!#deffef', s * 0.543, 0.825, 0.282, 0.172, 0.049, 0.042, 0, 0, a)
+      } else if (role === 'Gunner') {
+        cyl(body, metal, s * 0.34, 0.572, 0.274, 0.092, 0.402, 1, 10, PI / 2)
+        hoop(body, orange, s * 0.34, 0.572, 0.479, 0.066, 0.25)
       }
     }
-    hoop(g, metal, 0, 0.778, 0.312, 0.181, 0.162)
-    orb(g, c, 0, 0.74, 0, 0.44, 0.31, 0.34)
-    for (let s of sides) cyl(g, dark, s * 0.542, 0.86, 0, 0.273, 0.18)
-    orb(g, ice, 0, 0.78, 0.247, 0.169, 0.15, 0.14)
+    hoop(body, metal, 0, 0.778, 0.312, 0.181, 0.162)
+    orb(body, c, 0, 0.74, 0, 0.44, 0.31, 0.34)
+    for (let s of sides) cyl(body, dark, s * 0.542, 0.86, 0, 0.273, 0.18)
+    orb(body, ice, 0, 0.78, 0.247, 0.169, 0.15, 0.14)
+    if (!role) { dock(body,'Display',c); bake(body) }
   } else {
-    for (let s of sides) {
-      const z = 0.489 * s
-      for (let i = -3; i <= 3; i++) {
-        const h =
-          type === 'Market'
-            ? 0.142 + 0.074 * Math.sin(i * 2)
-            : type === 'Printer'
-              ? 0.083
-              : type === 'Scrapper'
-                ? 0.24
-                : 0.211 - 0.018 * i * i
-        box(g, '!' + c, 0.091 * i, 0.819, z, 0.052, h, 0.032, 0, 0, type === 'Scrapper' ? 0.317 : 0)
-      }
-      plate(g, dark, 0, 0.529, z, 0.865, 0.104, 0.152)
-      box(g, c, 0, 0.547, z * 1.16, 0.657, 0.034, 0.023)
-      for (let j = 0; j < 3; j++)
-        box(g, j ? dark : ice, 0.301 - j * 0.078, 1.357, z * 1.054, 0.056, 0.056, 0.022)
-    }
-    plate(g, metal, 0, 0.97, 0, 1.22, 1.64, 0.88)
-    plate(g, c, 0, 1.59, 0, 1.38, 0.54, 1)
-    for (let s of sides) {
-      plate(g, metal, 0.628 * s, 0.88, 0, 0.17, 1.13, 0.74)
-      plate(g, c, 0.627 * s, 0.482, 0, 0.196, 0.26, 0.833)
-      for (let j = 0; j < 3; j++) box(g, dark, 0.714 * s, 1.122 - j * 0.138, 0, 0.037, 0.056, 0.438)
-      plate(g, c, 0, 1.21, 0.509 * s, 0.176, 0.098, 0.044)
-    }
-    cyl(g, metal, 0, 1.878, 0, 0.36, 0.126, 0.8, 8)
-    cyl(g, ice, 0, 1.951, 0, 0.169, 0.012, 1, 8)
-    for (let s of sides) {
-      box(g, ice, 0, 1.58, s * 0.51, 0.88, 0.115, 0.02)
-      box(g, dark, 0, 0.8, s * 0.45, 0.94, 0.51, 0.02)
-    }
+    machine(g,type,c)
   }
   bake(g)
   g.traverse((o) => {

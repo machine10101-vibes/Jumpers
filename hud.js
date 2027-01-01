@@ -35,9 +35,9 @@ export function draw(r) {
       .map(
         (d) =>
           '<div>' +
-          icon(d.healer ? 'plus' : 'cross') +
+          icon(d.warden ? 'easy' : d.healer ? 'plus' : 'cross') +
           '<span>' +
-          (d.healer ? 'Healing' : 'Gunner') +
+          (d.warden ? 'Warden' : d.healer ? 'Healing' : 'Gunner') +
           ' drone</span></div>',
       )
       .join(''),

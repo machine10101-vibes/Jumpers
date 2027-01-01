@@ -2220,3 +2220,98 @@ button:disabled {opacity:.62}
 }
 .apkActions a {background:var(--o);color:#120e1e;flex:1}
 .apkFallback {color:#ade5ff;display:inline-block;margin-top:.8em;font-size:.9em}
+
+/* Field stations */
+article:has(.bench) {
+  position:relative;
+  --signal: var(--station-color, #73eafb);
+  width: min(94vw, 670px);
+  padding: clamp(14px,3vh,26px);
+  display: grid;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  gap: 10px;
+  border: 1px solid #7186a86b;
+  border-top: 3px solid var(--signal);
+  background: radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--signal) 14%,transparent),transparent 70%),
+              linear-gradient(150deg,#182538,#0a0e1b 80%);
+}
+article:has(.bench) h2 {
+  grid-column:1/-1;
+  margin:0;
+  font:italic 900 clamp(25px,4.8vh,35px)/1 var(--h);
+  text-transform:uppercase;
+}
+.bench {grid-column:1/-1;position:static}
+.bench p {font:600 15px/1.3 Barlow,sans-serif;color:#d8e3f4;margin:0 0 4px}
+.bench b {color:var(--signal)}
+.wallet {position:absolute;right:4%;top:clamp(15px,4vh,32px);display:flex;gap:12px;
+  color:#d3e1f4;font:700 16px var(--h);letter-spacing:.04em}
+.wallet b {color:#ffe095}
+article:has(.bench) button {
+  grid-column:span 3;min-height:44px;margin:0;text-align:center;padding:8px;
+  font:700 16px/1.14 var(--h);letter-spacing:.025em;border:1px solid #58647c;
+  background:#1c283d;box-shadow:inset 0 1px 0 #ffffff12;
+}
+article:has(.bench) .primary {grid-column:1/-1}
+article:has(.bench) .primary {background:var(--signal);color:#0c1424}
+article:has(.bench) button.choice {
+  grid-column:span 2;
+  text-align:left; padding:0;
+  background:linear-gradient(160deg,#2b3a52,#151d2e);
+  border-bottom:2px solid var(--signal)
+}
+article:has(.bench) .leave {color:#c6d4eb;background:#0a1120}
+article:has(.bench) button:not(:disabled):is(:hover,:focus-visible) {
+  border-color:var(--signal); outline:1px solid var(--signal);outline-offset:1px;filter:brightness(1.16)
+}
+article:has(.bench) button:disabled {opacity:.55;cursor:default}
+.part {display:grid;grid-template-rows:38px auto 1fr auto;gap:6px;height:100%;padding:14px}
+article .part svg, article .recipe svg {width:36px;height:36px;color:var(--signal);margin:0;flex-shrink:0}
+article .part strong,.recipe strong {font:700 21px/1.06 var(--h);color:white}
+article .part small,.recipe small {font:600 14px/1.26 Barlow,sans-serif;color:#c8d4e8;letter-spacing:0}
+.part b {border-top:1px solid #ffffff23;padding-top:8px;margin-top:5px;color:var(--signal);font:700 17px var(--h)}
+.recipe {display:grid;grid-template-columns:1fr auto 1.25fr;align-items:center;gap:12px;margin:13px 0 5px;
+  background:#060e1ca6;border:1px solid #819bc343;border-left:3px solid var(--signal);padding:15px}
+.recipe section,.recipe span {display:grid;gap:5px}
+.recipe section >div {display:flex;gap:10px;align-items:center}
+.recipe>b {font-size:25px}
+.recipe em {font-size:15px;color:#ff9878}
+@media(max-height:510px){
+  article:has(.bench){gap:7px;padding:12px}
+  .part {grid-template-rows:auto 1fr auto;grid-template-columns:auto 1fr;gap:4px 8px;padding:9px}
+  .part small,.part b{grid-column:1/-1}
+  article .part svg {width:24px;height:24px}
+  article .part strong {font-size:18px;align-self:center}
+  .part b {margin:0;padding-top:4px}
+  article:has(.bench) button {min-height:40px}
+  .recipe{padding:10px;margin:6px 0 0}
+}
+@media(max-width:590px){
+  .wallet {position:static;margin-bottom:8px}
+  article:has(.bench) button.choice {grid-column:1/-1}
+  .part {padding:10px;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;align-items:center;gap:2px 10px}
+  .part svg,.part b {grid-row:1/3}
+  .part b {grid-column:3;border:0;padding:0;margin:0}
+  .part small {grid-column:2}
+  .recipe {grid-template-columns:1fr;gap:7px}
+  .recipe>b {display:none}
+}
+.bench-actions {grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.bench-actions button {flex:1 1 125px}
+@media(min-width:591px){
+  article:has(.bench) .choice:nth-of-type(3n+1):last-of-type {grid-column:1/-1}
+  article:has(.bench) .choice:nth-of-type(3n+1):nth-last-of-type(2),
+  article:has(.bench) .choice:nth-of-type(3n+2):last-of-type {grid-column:span 3}
+  article:has(.bench):has(.choice:nth-of-type(4)) .choice {grid-column:span 3}
+  article:has(.bench):has(.choice:nth-of-type(4)) .part {
+    grid-template-columns:28px 1fr;grid-template-rows:auto auto;gap:3px 8px;padding:10px
+  }
+  article:has(.bench):has(.choice:nth-of-type(4)) .part svg {width:26px;height:26px;grid-row:1/3}
+  article:has(.bench):has(.choice:nth-of-type(4)) .part small {grid-column:2}
+  article:has(.bench):has(.choice:nth-of-type(4)) .part b {grid-column:1/-1;margin:0;padding-top:4px}
+  article:has(.bench):has(.choice:nth-of-type(4)) .choice:last-of-type:nth-of-type(odd) {grid-column:1/-1}
+}
+@media(max-height:510px) and (min-width:591px) {
+  article:has(.bench):has(.choice:nth-of-type(4)) .part {grid-template-columns:25px 1fr auto;align-items:center;padding:7px}
+  article:has(.bench):has(.choice:nth-of-type(4)) .part b {grid-column:3;grid-row:1/3;border:0;padding:0}
+}

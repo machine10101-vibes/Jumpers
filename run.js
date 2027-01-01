@@ -1,3 +1,4 @@
+import { workshop } from './workshop.js'
 import { baseDistance, defaultPitch, defaults, cameraDistance, look } from './controls.js'
 import { LIMIT, START, gateSite, clearPath, obstacles, network, trailDistance } from './terrain.js'
 import {
@@ -15,7 +16,7 @@ import { collapse, locomotion } from './motion.js'
 import * as T from 'three'
 import { V, tau, group, orb, hoop, rock, plasma, pilot, dispose, rod } from './models.js'
 import { height, landscape, shadow, station, glow, regions, shell } from './world.js'
-import { kits, gear, items, scale, route, payment, scrap, proc, enraged, exposureTime } from './rules.js'
+import { kits, gear, items, scale, route, proc, enraged, exposureTime } from './rules.js'
 import { beast, lords } from './foes.js'
 import { encounters, attackTiming } from './roster.js'
 import { icon } from './icons.js'
@@ -222,7 +223,7 @@ export class Run {
     scatterLoot(this)
     updateStations(this)
     for (let d of this.drones) {
-      d.model = station('Drone',d.healer?'Medic':'Gunner')
+      d.model = station('Drone',d.warden?'Warden':d.healer?'Medic':'Gunner')
       this.scene.add(d.model)
     }
     for (let j = 0; j < 4 * (this.mods[0] ? 2 : 1); j++)
@@ -306,7 +307,7 @@ export class Run {
       case 'Cauldron':
         return 'Cauldron · 3 items for 4 ' + items[o.reward][0]
       case 'Scrapper':
-        return 'Scrap up to 10 of one item'
+        return 'Recycle items or sell scrap'
       default:
         return o.type + ' · $' + this.price(o) +
           (this.shortfall(o) ? ' · Need $' + this.shortfall(o) + ' more' : '')
@@ -381,7 +382,8 @@ export class Run {
   }
   fleet() {
     const medics = this.drones.filter(d => d.healer).length
-    return (this.drones.length - medics) + ' gunner / ' + medics + ' medic'
+    const wards = this.drones.filter(d => d.warden).length
+    return (this.drones.length - medics - wards) + ' gunner / ' + medics + ' medic / ' + wards + ' warden'
   }
   interact() {
     if (this.flight && !this.done) return armLanding(this)
@@ -406,7 +408,7 @@ export class Run {
       this.say(this.planet ? 'Planet aligned · loop' : 'Moon aligned · finale')
       return
     }
-    if (this.shortfall(o)) {
+    if (this.shortfall(o) && kind !== 'Market' && kind !== 'Drone') {
       this.say('Need $' + this.shortfall(o) + ' more')
       return
     }
@@ -417,95 +419,8 @@ export class Run {
       o.model.visible = false
       this.puff(o.p, '!#ffcb55')
     }
-    const pick = (title, arr, fn) =>
-      this.popup(title, '', [
-        ...arr.map((i) => [
-          icon(items[i][2]) +
-            items[i][0] +
-            ' <small>' +
-            items[i][1] +
-            ' ' +
-            (this.inv[i] ? ' ×' + this.inv[i] : '') +
-            '</small>',
-          () => {
-            fn(i)
-            this.lock()
-          },
-        ]),
-        ['Cancel', this.lock],
-      ])
-    if (kind === 'Market')
-      return pick('Choose one · $' + cost, o.offers, (i) => {
-        spend()
-        this.award(i)
-      })
-    if (kind === 'Scrapper') {
-      let arr = this.inv.map((n, i) => (n && i < 9 ? i : -1)).filter((i) => i >= 0)
-      if (!arr.length) return this.say('No items to scrap')
-      return pick('Scrap up to 10', arr, (i) => {
-        let n = scrap(this.inv, i)
-        this.hp = Math.min(this.hp, this.max)
-        this.say('+' + n + ' scrap')
-      })
-    }
-    if (kind === 'Printer' || kind === 'Cauldron') {
-      let total = kind === 'Printer' ? 1 : 3,
-        next = payment(this.inv, total)
-      if (!next) return this.say('Need ' + total + ' item' + (total > 1 ? 's' : ''))
-      let pay = this.inv
-        .map((n, i) => (n > next[i] ? n - next[i] + ' × ' + items[i][0] : ''))
-        .filter(Boolean)
-        .join(', ')
-      return this.popup(
-        kind,
-        '<p>Spend ' +
-          pay +
-          ' for ' +
-          (total === 1 ? 1 : 4) +
-          ' × ' +
-          items[o.reward][0] +
-          '?</p><p>' +
-          items[o.reward][1] +
-          '</p>',
-        [
-          [
-            'Trade',
-            () => {
-              this.inv = next
-              this.award(o.reward, total === 1 ? 1 : 4)
-              this.hp = Math.min(this.max, this.hp)
-              if (total === 3) spend()
-              this.lock()
-            },
-            true,
-          ],
-          ['Cancel', this.lock],
-        ],
-      )
-    }
-    if (kind === 'Drone') {
-      const hire = (healer) => () => {
-        if (this.done || o.used || !this.objects.includes(o) || this.gold < cost) return
-        const role = healer ? 'Medic' : 'Gunner'
-        const model = station(kind, role)
-        spend()
-        this.scene.add(model)
-        this.drones.push({ model, healer })
-        this.say(role + ' drone online')
-        this.lock()
-      }
-      const option = (glyph, role, detail) =>
-        icon(glyph) + '<span><strong>' + role + '</strong><small>' + detail + '</small></span>'
-      return this.popup(
-        'Recruit a drone · $' + cost,
-        '<p class="reward-note">Fleet · ' + this.fleet() + '<br>Drones follow you through gates.</p>',
-        [
-          [option('cross', 'Gunner', '26 base damage every 0.89s · Follows your aim within 29 m'), hire(false)],
-          [option('plus', 'Medic', 'Restore 6 HP every 0.89s while injured'), hire(true)],
-          ['Cancel', this.lock],
-        ],
-      )
-    }
+    if (['Market','Scrapper','Printer','Cauldron','Drone'].includes(kind))
+      return workshop(this, o, spend)
     spend()
     if (kind === 'Cache') {
       this.award(o.reward)
@@ -1477,8 +1392,18 @@ export class Run {
       m.position.copy(this.p).add(V(Math.sin(a) * 2, 2.5 + 0.21 * Math.cos(a * 2), Math.cos(a) * 2))
       m.scale.setScalar(0.52)
       if (this.droneCD <= 0) {
-        if (d.healer) {
-          if (this.hp >= this.max) return
+        if (d.warden) {
+          if (this.t < d.readyAt || this.barrier > 0 || !this.visibleTargets(m.position, 18).length) return
+          d.readyAt = this.t + 22
+          this.barrier = 5
+          this.beam(m.position, this.p, '!#cb9bff')
+          this.say('Warden · Barrier online')
+        } else if (d.healer) {
+          if (this.hp >= this.max && this.burn <= 0 && this.slow <= 0) return
+          for (const effect of ['burn','slow']) {
+            this[effect] = Math.max(0, this[effect] - 0.6)
+            if (this.statusFX[effect]) this.statusFX[effect].life = this[effect]
+          }
           this.hp = Math.min(this.max, this.hp + 6)
           this.beam(m.position, this.p, '!#85fb8c')
         } else {
