@@ -19,69 +19,107 @@ public final class GameActivity extends Activity {
     private WebView game;
     private final Handler handler = new Handler(android.os.Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private boolean checking, active, apkReady;
+    private boolean checking, active, waitingForPermission;
+    private int apkVersion, offered;
+    private String status = "checking";
+    private static final String WAITING = "waitingForInstallPermission";
     private final Runnable check = new Runnable() {
         @Override public void run() { checkUpdates(); }
     };
 
-    // Signal the hangar without exposing a Java bridge to the WebView.
+    // Re-send on hangar entry as document.open() replaces the login document.
+    // Only the Android installer can confirm a replacement. Never interrupt a run.
     private void announce() {
-        if (active && apkReady) game.evaluateJavascript(
-            "window.jumpersApkReady=true;window.dispatchEvent(new Event('jumpers-apk'))", null);
+        if (!active || !ENTRY.equals(game.getUrl())) return;
+        final int version = apkVersion;
+        final boolean allowed = getPackageManager().canRequestPackageInstalls();
+        final boolean automatic = version > offered && allowed;
+        game.evaluateJavascript(
+            "window.jumpersApkReady=" + (version > 0) + ";window.jumpersApkState={status:'" +
+            status + "',version:" + version + ",allowed:" + allowed + ",automatic:" + automatic +
+            "};window.dispatchEvent(new Event('jumpers-apk'));!!(window.jumpersInHangar && window.jumpersInHangar())",
+            inHangar -> {
+                if (active && automatic && apkVersion == version && version > offered
+                        && "true".equals(inHangar)) installUpdate();
+            });
     }
 
     private void checkUpdates() {
         if (checking || !active) return;
+        handler.removeCallbacks(check);
         checking = true;
-        worker.execute(new Runnable() { @Override public void run() {
-            boolean ready = false;
+        if (apkVersion == 0) status = "checking";
+        announce();
+        worker.execute(() -> {
+            int ready = 0;
             boolean failed = false;
             try {
-                ready = ApkUpdates.candidate(GameActivity.this, ApkUpdates.ready(GameActivity.this)) > 0;
-                ready = ApkUpdates.check(GameActivity.this);
-            } catch (Exception ignored) { failed = true; }
-            final boolean available = ready;
-            final int delay = failed ? 60000 : 900000;
-            handler.post(new Runnable() { @Override public void run() {
+                ready = ApkUpdates.check(this, () -> handler.post(() -> {
+                    apkVersion = 0;
+                    status = "downloading";
+                    announce();
+                }));
+            } catch (Exception problem) {
+                failed = true;
+                android.util.Log.w("Jumpers", "APK update will retry", problem);
+                try { ready = ApkUpdates.candidate(this, ApkUpdates.ready(this)); }
+                catch (Exception invalid) { android.util.Log.w("Jumpers", "Cannot verify staged APK", invalid); }
+            }
+            final int available = ready;
+            final boolean retry = failed;
+            handler.post(() -> {
                 checking = false;
-                apkReady = available;
+                apkVersion = available;
+                status = available > 0 ? "ready" : retry ? "failed" : "current";
                 announce();
-                if (active) handler.postDelayed(check, delay);
-            }});
-        }});
+                if (active) handler.postDelayed(check, retry ? 60000 : 900000);
+            });
+        });
     }
 
     private void installUpdate() {
-        if (!active || !apkReady) return;
+        if (!active || apkVersion == 0) return;
         if (!ApkUpdates.ready(this).isFile()) {
-            Toast.makeText(this, "Checking for the update again…", Toast.LENGTH_SHORT).show();
-            handler.removeCallbacks(check);
+            apkVersion = 0;
             checkUpdates();
             return;
         }
         try {
             if (!getPackageManager().canRequestPackageInstalls()) {
-                Toast.makeText(this, "Allow Jumpers, then tap Install again.", Toast.LENGTH_LONG).show();
+                waitingForPermission = true;
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + getPackageName())));
                 return;
             }
+            offered = apkVersion;
             startActivity(new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(UpdateProvider.APK, UpdateProvider.MIME)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         } catch (RuntimeException unavailable) {
-            Toast.makeText(this, "Android could not open the installer.", Toast.LENGTH_LONG).show();
+            waitingForPermission = false;
+            Toast.makeText(this, "Installer unavailable. Use the Jumpers download page.", Toast.LENGTH_LONG).show();
+            announce();
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean(WAITING, waitingForPermission);
+        state.putInt("offered", offered);
+        super.onSaveInstanceState(state);
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state != null) {
+            waitingForPermission = state.getBoolean(WAITING);
+            offered = state.getInt("offered");
+        }
         game = new WebView(this);
         game.setBackgroundColor(0xff080d17);
         setContentView(game);
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " JumpersAndroid/5");
+        settings.setUserAgentString(settings.getUserAgentString() + " JumpersAndroid/" + ApkUpdates.installed(this));
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -98,6 +136,11 @@ public final class GameActivity extends Activity {
                     installUpdate();
                     return true;
                 }
+                if ("https://appassets.androidplatform.net/check-update".equals(url)
+                        && request.hasGesture() && request.isForMainFrame()) {
+                    checkUpdates();
+                    return true;
+                }
                 if (DOWNLOAD.equals(url) && request.hasGesture() && request.isForMainFrame()) {
                     Intent open = new Intent(Intent.ACTION_VIEW, request.getUrl());
                     try { startActivity(open); } catch(android.content.ActivityNotFoundException ignored) {}
@@ -109,6 +152,10 @@ public final class GameActivity extends Activity {
                 if (ENTRY.equals(url)) {
                     try { return new WebResourceResponse("text/html","UTF-8",getAssets().open("index.html")); }
                     catch (IOException ignored) {}
+                }
+                if (!request.isForMainFrame() && "https://appassets.androidplatform.net/apk-status".equals(url)) {
+                    handler.post(GameActivity.this::announce);
+                    return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
                 }
                 if (!request.isForMainFrame() && url.startsWith(DOWNLOAD)) return null;
                 return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
@@ -131,6 +178,13 @@ public final class GameActivity extends Activity {
         super.onResume();
         game.onResume();
         active = true;
+        if (waitingForPermission) {
+            waitingForPermission = false;
+            if (getPackageManager().canRequestPackageInstalls() && apkVersion > 0) {
+                installUpdate();
+                return;
+            }
+        }
         checkUpdates();
     }
     @Override protected void onDestroy() {

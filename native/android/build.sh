@@ -3,11 +3,12 @@ set -eu
 : "${JUMPERS_KEYS:?}" "${ANDROID_JAR:?}" "${BUILD_TOOLS:?}"
 B="$BUILD_TOOLS"
 A="$(pwd)/dist/apk"
+rm -rf "$A/classes"
 mkdir -p "$A/classes" dist/download
 if [ -n "${ECJ_JAR:-}" ]; then
- java -jar "$ECJ_JAR" -1.8 -proc:none -bootclasspath "$ANDROID_JAR" -d "$A/classes" native/android/*.java
+ java -jar "$ECJ_JAR" -1.8 -proc:none -bootclasspath "$ANDROID_JAR:$B/core-lambda-stubs.jar" -d "$A/classes" native/android/*.java
 else
- javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d "$A/classes" native/android/*.java
+ javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR:$B/core-lambda-stubs.jar" -d "$A/classes" native/android/*.java
 fi
 "$B/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$A" "$A"/classes/online/jumpers/game/*.class
 "$B/aapt2" compile --dir native/res -o "$A/res.zip"

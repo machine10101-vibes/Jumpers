@@ -9,4 +9,12 @@ for pair in Android:apk Windows:exe; do
   unzip -p "$name.tmp" "$app" | cmp - "$app"
   mv "$name.tmp" "$name"
 done
-sha256sum Jumpers.exe Jumpers.apk Jumpers-Android.zip Jumpers-Windows.zip > SHA256SUMS.txt
+# Unique names keep old Download Manager entries and cached releases separate.
+version=$(sed -n 's/.*android:versionName="\([0-9.]*\)".*/\1/p' ../../native/android/AndroidManifest.xml)
+test -n "$version"
+apk="Jumpers-$version.apk"
+archive="Jumpers-$version-Android.zip"
+cp Jumpers.apk "$apk"
+zip -q -X - "$apk" > "$archive"
+unzip -p "$archive" "$apk" | cmp - Jumpers.apk
+sha256sum Jumpers.exe Jumpers.apk Jumpers-Android.zip Jumpers-Windows.zip "$apk" "$archive" > SHA256SUMS.txt

@@ -14,8 +14,14 @@ import org.json.JSONObject;
 /** Only the first-party release channel can supply a candidate. Android checks its signer too. */
 final class ApkUpdates {
     private static final int LIMIT = 32 * 1024 * 1024;
+    @SuppressWarnings("deprecation")
+    static int installed(Context context) {
+        try { return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode; }
+        catch (PackageManager.NameNotFoundException impossible) { throw new IllegalStateException(impossible); }
+    }
+
     static File ready(Context context) {
-        return new File(context.getCacheDir(), "Jumpers.apk");
+        return new File(context.getNoBackupFilesDir(), "Jumpers.apk");
     }
 
     private static void fetch(String path, OutputStream out, int limit) throws IOException {
@@ -23,6 +29,8 @@ final class ApkUpdates {
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
+            connection.setRequestProperty("Cache-Control", "no-cache");
+            connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
             if (connection.getResponseCode() != 200) throw new IOException("Download unavailable");
@@ -65,29 +73,29 @@ final class ApkUpdates {
         return hex.toString();
     }
 
-    @SuppressWarnings("deprecation")
-    static synchronized boolean check(Context context) throws Exception {
+    static synchronized int check(Context context, Runnable downloading) throws Exception {
         File saved = ready(context);
-        int current = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode;
+        int current = installed(context);
         int cached = candidate(context, saved);
         if (cached == 0 && saved.exists()) saved.delete();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        fetch("android.json", bytes, 4096);
+        fetch("android.json?check=" + System.currentTimeMillis(), bytes, 4096);
         JSONObject release = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
         int version = release.getInt("versionCode");
-        if (version <= Math.max(current, cached)) return cached > 0;
+        if (version <= Math.max(current, cached)) return cached;
         int length = release.getInt("bytes");
         if (length <= 0 || length > LIMIT) throw new IOException("Invalid size");
-        File partial = File.createTempFile("jumpers-", ".apk", context.getCacheDir());
+        downloading.run();
+        File partial = File.createTempFile("jumpers-", ".apk", saved.getParentFile());
         try {
             try (FileOutputStream output = new FileOutputStream(partial)) {
-                fetch("Jumpers.apk", output, length);
+                fetch("Jumpers.apk?v=" + version, output, length);
             }
             if (partial.length() != length || !digest(partial).equals(release.getString("sha256"))
                     || candidate(context, partial) != version)
                 throw new IOException("APK verification failed");
             if (!partial.renameTo(saved)) throw new IOException("Update could not be saved");
-            return true;
+            return version;
         } finally {
             partial.delete();
         }

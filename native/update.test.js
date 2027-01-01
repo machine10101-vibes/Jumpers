@@ -96,7 +96,7 @@ test('a launcher upgrade offers an explicit choice', async () => {
   assert.equal(screen.playing, 'updated')
 })
 
-import { gameUpdates } from './game-updates.js'
+import { apkAction, gameUpdates } from './game-updates.js'
 
 function background() {
   const state = { calls: [], notices: [], saved: 'previous', remote: release(6, 'new game') }
@@ -154,4 +154,25 @@ test('background updater preserves offline data on failures and recovers without
   state.full = false
   await state.next()
   assert.deepEqual(state.notices, [6])
+})
+
+
+test('the signed game can offer APK recovery even when the older launcher never reports ready', () => {
+  assert.equal(apkAction(0, 6, null, false, false), 'manual')
+  for (const installed of [3, 4, 5]) {
+    assert.equal(apkAction(installed, 6, null, false, false), 'checking')
+    assert.equal(apkAction(installed, 6, null, false, true), 'manual')
+    assert.equal(apkAction(installed, 6, null, true, true), 'install')
+  }
+  assert.equal(apkAction(6, 6, null, false, true), '')
+  assert.equal(apkAction(7, 6, null, false, true), '')
+})
+
+test('download, failure, permission, confirmation and canceled installer use distinct actions', () => {
+  const stage = state => apkAction(6, 7, state, state.status === 'ready', true)
+  assert.equal(stage({ status: 'downloading' }), 'downloading')
+  assert.equal(stage({ status: 'failed' }), 'retry')
+  assert.equal(stage({ status: 'ready', allowed: false }), 'permission')
+  assert.equal(stage({ status: 'ready', allowed: true, automatic: true }), 'opening')
+  assert.equal(stage({ status: 'ready', allowed: true, automatic: false }), 'install')
 })

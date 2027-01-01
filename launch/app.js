@@ -17,7 +17,7 @@ for (const link of document.querySelectorAll('.downloads a')) {
     const name = link.download
     $('fileName').textContent = name
     $('checkDownloads').textContent = android
-      ? 'Look in Files → Downloads. Tap Jumpers.apk to start installation.'
+      ? 'In Files → Downloads, open ' + name + '. If it won’t open, use the ZIP below.'
       : 'Look in your Downloads folder for Jumpers.exe. This portable app has no verified publisher.'
     $('browserHelp').textContent =
       'Copy the direct link and paste it into ' +
@@ -25,7 +25,7 @@ for (const link of document.querySelectorAll('.downloads a')) {
       ', or try the ZIP below.'
     $('manualUrl').value = link.href
     $('manualUrl').hidden = true
-    $('archive').href = './Jumpers-' + platform + '.zip'
+    $('archive').href = android ? link.href.replace(/\.apk$/, '-Android.zip') : './Jumpers-Windows.zip'
     $('archive').textContent = 'Download ' + platform + ' ZIP'
     $('unzipHelp').textContent = 'Extract the ZIP, then open ' + name + '.'
     $('downloadNote').textContent = ''

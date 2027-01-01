@@ -2195,3 +2195,28 @@ button:disabled {opacity:.62}
     max-width: 48%;
   }
 }
+
+.apkNotice {
+  max-width: min(430px,92vw);
+  max-height: 94dvh;
+  padding: clamp(15px,4vh,26px);
+  color: #f4f8ff;
+  border: 1px solid #57dded70;
+  border-top: 3px solid var(--o);
+  background: linear-gradient(125deg,#182a43,#080e1e 90%);
+  box-shadow: 0 20px 68px #010313b0;
+  font-size: clamp(14px, 3.6vh, 17px);
+  touch-action: pan-y;
+}
+.apkNotice::backdrop {background:#02071acc}
+.apkTitle,.apkActions {display:flex;align-items:center;gap:.9em}
+.apkTitle i {width:3.6em;height:3.6em;background:var(--jumpers-logo) center / contain no-repeat}
+.apkTitle small {color:#91f0fa;letter-spacing:.14em;font:700 .86em var(--h)}
+.apkTitle h2 {font:italic 900 1.8em var(--h)}
+.apkNotice p {font:600 1em/1.45 Barlow,sans-serif;margin:1em 0}
+.apkActions a,.apkActions button {
+  cursor:pointer; padding:.72em 1em; text-align:center; font:700 1.05em var(--h);
+  text-decoration:none; text-transform:uppercase; letter-spacing:.04em;
+}
+.apkActions a {background:var(--o);color:#120e1e;flex:1}
+.apkFallback {color:#ade5ff;display:inline-block;margin-top:.8em;font-size:.9em}
