@@ -8,13 +8,13 @@ png() {
   magick "$source" -filter Lanczos -resize "$1x$1" -strip -depth 8 -define png:exclude-chunk=time,date "PNG32:$2"
 }
 png 192 brand/mark.png
-png 48 brand/jumpers-v6.png
-magick "$source" -resize 154x154 -gravity center -background '#10172a' -extent 180x180 -strip PNG24:brand/touch-v6.png
+png 48 brand/jumpers-v7.png
+magick "$source" -resize 166x166 -gravity center -background '#10172a' -extent 180x180 -strip PNG24:brand/touch-v7.png
 magick "$source" -strip -define icon:auto-resize=256,64,48,32,24,16 brand/jumpers.ico
 
 # Android displays the central 72dp of its 108dp canvas. Leave space
-# around the arrow tip and the jets for circular and rounded masks.
+# around the compass points and upper right tip for circular and rounded masks.
 magick "$source" -resize 212x212 -background none -gravity center -extent 432x432 -strip \
   PNG32:"$res/drawable-xxxhdpi/jumpers_foreground.png"
-magick "$source" -resize 146x146 -background '#10172a' -gravity center -extent 192x192 -strip \
+magick "$source" -resize 162x162 -background '#10172a' -gravity center -extent 192x192 -strip \
   PNG24:"$res/mipmap-xxxhdpi/ic_launcher.png"

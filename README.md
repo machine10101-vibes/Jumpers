@@ -144,20 +144,20 @@ Pilots keep their settings and loadouts in local storage. A passphrase selects a
 
 The original transparent emblem is in `brand/jumpers.png`. The game, download page and native startup embed the same smaller copy so the logo also works offline. Run `bash brand/render.sh` with ImageMagick 7 to regenerate the committed image sizes after replacing the master. Keep the Android themed vector in sync. If the artwork changes, update the versioned browser icon filenames in the render script and `brand/embed.mjs` to refresh cached tabs.
 
-Publish `favicon.ico`, `jumpers-v6.png` and `touch-v6.png` from both `dist/` and `dist/download/` with their matching pages. Run the Android and Windows packaging steps for launcher icon changes. Game-only updates cannot replace native icons.
+Publish the master at `jumpers-logo.png` and serve `favicon.ico`, `jumpers-v7.png` and `touch-v7.png` from both `dist/` and `dist/download/` with their matching pages. Run the Android and Windows packaging steps for launcher icon changes. Game-only updates cannot replace native icons.
 
 ## Publishing updates
 
 Use Node 22+, npm ci and npm test from the source checkout. Keep the private signing directory outside the checkout. Set JUMPERS_KEYS to its absolute path. It contains the encrypted update.pem, jumpers.p12 (alias jumpers) and a file named password containing the passphrase. The public verification key in native/update-public.pem must match the original installed launcher.
 
-For a game-only update, use an unused build number higher than the production manifest. The example uses 6.
+For a game-only update, use an unused build number higher than the production manifest. The example uses 7.
 
 ```sh
 npm run build
-node native/pack.mjs 6
+node native/pack.mjs 7
 ```
 
-Publish dist/index.html, dist/download/build-6.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
+Publish dist/index.html, dist/download/build-7.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
 
 Both launchers start with a self-contained game. They check the release manifest at startup, verify the game and metadata with RSA-PSS/SHA-256, and reverify the cached copy offline. They fall back to the included game without a valid update. Keep the HTML below 4 MB. Keep the signed shell field at the minimum compatible protocol. Raise it only when a game actually needs a newer launcher. HOST describes supported protocol, independent of Android versionCode or Windows VERSIONINFO.
 
@@ -171,4 +171,4 @@ Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, B
 - ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
 - Set JUMPERS_KEYS privately as described above.
 
-Run `npm run release -- 6` with a fresh build number. In addition to the three game files and browser icons, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
+Run `npm run release -- 7` with a fresh build number. In addition to the three game files and browser icons, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.

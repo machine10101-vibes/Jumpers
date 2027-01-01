@@ -81,7 +81,7 @@ public final class GameActivity extends Activity {
         setContentView(game);
         WebSettings settings = game.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " JumpersAndroid/4");
+        settings.setUserAgentString(settings.getUserAgentString() + " JumpersAndroid/5");
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
