@@ -29,10 +29,13 @@ test('play, download and startup all contain the same embedded portal mark', () 
 
 test('normal, round and themed Android icons share the Jumpers launcher resource', () => {
   const manifest = source('../native/android/AndroidManifest.xml').toString()
-  for (const attr of ['icon', 'roundIcon'])
-    assert.ok(manifest.includes('android:' + attr + '="@mipmap/ic_launcher"'))
+  for (const component of ['application', 'activity']) {
+    const tag = manifest.split('<' + component + ' ')[1].split('>')[0]
+    for (const attr of ['icon', 'roundIcon'])
+      assert.ok(tag.includes('android:' + attr + '="@mipmap/ic_expedition"'))
+  }
   for (const api of [26, 33]) {
-    const xml = source('../native/res/mipmap-anydpi-v' + api + '/ic_launcher.xml').toString()
+    const xml = source('../native/res/mipmap-anydpi-v' + api + '/ic_expedition.xml').toString()
     assert.match(xml, /@drawable\/jumpers_foreground/)
     if (api === 33) assert.match(xml, /@drawable\/jumpers_mono/)
   }

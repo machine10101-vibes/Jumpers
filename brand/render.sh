@@ -17,4 +17,4 @@ magick "$source" -strip -define icon:auto-resize=256,64,48,32,24,16 brand/jumper
 magick "$source" -resize 212x212 -background none -gravity center -extent 432x432 -strip \
   PNG32:"$res/drawable-xxxhdpi/jumpers_foreground.png"
 magick "$source" -resize 162x162 -background '#10172a' -gravity center -extent 192x192 -strip \
-  PNG24:"$res/mipmap-xxxhdpi/ic_launcher.png"
+  PNG24:"$res/mipmap-xxxhdpi/ic_expedition.png"

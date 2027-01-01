@@ -8,7 +8,10 @@ if (!dir || !Number.isSafeInteger(build) || build < 1)
   throw Error('Set JUMPERS_KEYS and supply an increasing build number')
 const file = (p) => read(p, 'utf8')
 const pub = file('native/update-public.pem')
-const html = file('dist/index.html').replace(/data-game-build="\d+"/, 'data-game-build="' + build + '"')
+const manifest = file('native/android/AndroidManifest.xml')
+const code = manifest.match(/android:versionCode="(\d+)"/)[1]
+const name = manifest.match(/android:versionName="([0-9.]+)"/)[1]
+const html = file('dist/index.html').replace(/data-game-build="\d+"/, `data-game-build="${build}" data-apk-code="${code}" data-apk-name="${name}"`)
 if (!html.includes('data-game-build="' + build + '"')) throw Error('Missing game build tag')
 // This is the minimum compatible updater protocol, independent of the native APK version.
 const shell = 1

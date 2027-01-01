@@ -52,31 +52,98 @@ export function gameUpdates({ build, key, storage, request, ready, schedule = se
   return { check, later }
 }
 
+// The signed game also runs in pre-updater shells. Never infer the installed APK
+// version from the game build, which can advance independently.
+export function apkAction(installed, target, state, ready, expired) {
+  if (ready) {
+    if (state?.automatic) return 'opening'
+    return state?.allowed === false ? 'permission' : 'install'
+  }
+  if (installed < 3) return 'manual'
+  if (state?.status === 'failed') return 'retry'
+  if (state?.status === 'downloading') return 'downloading'
+  if (installed < target) return expired ? 'manual' : 'checking'
+  return ''
+}
+
 export function watchAndroid(pem) {
-  const build = Number(document.documentElement.dataset.gameBuild)
+  const { gameBuild, apkCode, apkName } = document.documentElement.dataset
+  const build = Number(gameBuild)
   if (location.hostname !== 'appassets.androidplatform.net' || !build) return
+  const installed = Number(/JumpersAndroid\/(\d+)/.exec(navigator.userAgent)?.[1] || 0)
+  const modern = installed >= 6
+  const lobby = document.getElementById('lobby')
+  const hint = document.querySelector('#ready .rotate')
   const link = document.createElement('a')
   link.className = 'updateLink'
-  const hint = document.querySelector('#ready .rotate')
   hint.after(link)
+  const dialog = document.createElement('dialog')
+  dialog.className = 'apkNotice'
+  dialog.setAttribute('aria-labelledby', 'apkHeading')
+  dialog.innerHTML = `<div class="apkTitle"><i></i><div><small>JUMPERS / ANDROID</small>
+    <h2 id="apkHeading"></h2></div></div><p></p><div class="apkActions">
+    <a></a><button type="button">Later</button></div><a class="apkFallback">Download page</a>`
+  document.body.append(dialog)
+  const action = dialog.querySelector('.apkActions a')
+  const fallback = dialog.querySelector('.apkFallback')
+  fallback.href = channel
+  dialog.querySelector('button').onclick = () => dialog.close()
+  action.onclick = () => dialog.close()
   let pending = 0
+  let expired = false
+  let prompted = ''
+  window.jumpersInHangar = () => !document.hidden && !lobby.hidden &&
+    document.getElementById('bestiary').hidden && document.getElementById('modal').hidden &&
+    !document.querySelector('dialog[open]')
   function render() {
-    const legacy = !navigator.userAgent.includes('JumpersAndroid/')
-    link.hidden = !window.jumpersApkReady && !pending && !legacy
+    const state = window.jumpersApkState
+    const mode = apkAction(installed, Number(apkCode), state, window.jumpersApkReady, expired)
+    const labels = {
+      manual: 'Get APK update', checking: 'Checking APK…', downloading: 'Downloading APK…',
+      retry: 'Retry APK update', permission: 'Allow APK update', install: 'Install APK update',
+      opening: 'Opening installer…',
+    }
+    const prompt = ['permission', 'install', 'manual'].includes(mode)
+    const path = mode === 'retry' ? '/check-update' : mode === 'manual' ? channel : '/install-update'
+    link.hidden = !mode && !pending
     hint.hidden = !link.hidden
-    if (window.jumpersApkReady) {
-      link.href = '/install-update'
-      link.textContent = 'Install APK update'
-    } else if (pending) {
-      link.href = '/index.html'
-      link.textContent = 'Restart for build ' + pending
-    } else if (legacy) {
-      link.href = channel
-      link.textContent = 'Get APK auto-updates'
+    link.textContent = labels[mode] || (pending ? 'Restart for build ' + pending : '')
+    if (prompt || mode === 'retry') link.href = path
+    else if (!mode && pending) link.href = '/index.html'
+    else link.removeAttribute('href')
+    if (!prompt) {
+      if (dialog.open) dialog.close()
+      return
+    }
+    const named = installed < Number(apkCode) && state?.version === Number(apkCode)
+    dialog.querySelector('h2').textContent = named ? 'Jumpers ' + apkName + ' is ready' :
+      mode === 'manual' ? 'Update the Android app' : 'APK update ready'
+    dialog.querySelector('p').textContent = mode === 'manual'
+      ? 'Your game updated separately. Install the latest APK over Jumpers to update the app icon and launcher. Keep the app installed to retain your pilots.'
+      : mode === 'permission'
+        ? 'The download is verified. Allow installs from Jumpers, then return to confirm the update in Android.'
+        : 'The new APK is downloaded. Confirm the update in Android to replace the launcher and refresh the app icon.' +
+          (!modern ? ' If Android asks for permission, allow Jumpers and tap Install again.' : '')
+    action.textContent = labels[mode]
+    action.href = path
+    fallback.hidden = mode === 'manual'
+    const id = mode + ':' + (state?.version || apkCode)
+    if (prompted !== id && window.jumpersInHangar()) {
+      prompted = id
+      dialog.showModal()
     }
   }
+  function refresh() {
+    if (!window.jumpersInHangar()) return
+    if (modern) fetch('/apk-status', { cache: 'no-store' }).catch(() => {})
+    else render()
+  }
   window.addEventListener('jumpers-apk', render)
+  new MutationObserver(refresh).observe(lobby, { attributes: true, attributeFilter: ['hidden'] })
+  document.addEventListener('close', e => { if (e.target !== dialog) refresh() }, true)
+  if (installed < Number(apkCode)) setTimeout(() => { expired = true; render() }, 45000)
   render()
+  refresh()
   const updates = gameUpdates({
     build, key: pem.split('\n').filter(s => !s.startsWith('---')).join(''),
     storage: { setItem: (k, v) => localStorage.setItem(k, v) },
@@ -89,7 +156,7 @@ export function watchAndroid(pem) {
   // Never reload a run or interrupt login. The launcher verifies again on restart.
   window.addEventListener('online', updates.check)
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) updates.check()
+    if (!document.hidden) { refresh(); updates.check() }
   })
   updates.later(60000)
 }
