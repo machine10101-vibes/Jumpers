@@ -1,3 +1,4 @@
+import { branded } from './brand/embed.mjs'
 import { build, context } from 'esbuild'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -20,7 +21,7 @@ const asset = (ext) => files.find((f) => f.path.endsWith(ext)).text
 const credits = [join(dir, 'LICENSE'), join(dirname(req.resolve('three')), '../LICENSE')]
   .map(read)
   .join('\n')
-const html = read('index.html')
+const html = branded(read('index.html'), 'dist')
   .replace('<!--style-->', () => '<style>' + asset('.css') + '</style>')
   .replace('<!--script-->', () => '<script>' + asset('.js') + '</script>\n<!--\n' + credits + '\n-->')
 mkdirSync('dist', { recursive: true })

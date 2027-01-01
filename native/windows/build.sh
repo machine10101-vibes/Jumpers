@@ -2,7 +2,7 @@
 set -eu
 : "${ZIG:?}" "${WEBVIEW2:?}"
 mkdir -p dist/win
-node native/windows/brand.mjs
+cp brand/jumpers.ico dist/win/brand.ico
 cp native/windows/app.rc dist/assets/index.html "$WEBVIEW2/build/native/x64/WebView2Loader.dll" "$WEBVIEW2/LICENSE.txt" dist/win/
 printf '#include <eventtoken.h>\n' >dist/win/EventToken.h
 (cd dist/win && "$ZIG" rc /fo app.res app.rc)

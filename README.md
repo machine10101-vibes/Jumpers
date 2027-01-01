@@ -140,6 +140,12 @@ Pilots keep their settings and loadouts in local storage. A passphrase selects a
 - Android 1.2.0 checks for a newer APK at startup, on resume and every 15 minutes while open. A failed check retries after a minute. Downloads go to app-private cache. The app validates the published size and SHA-256 digest, exact package, higher version code and installed signer before offering **Install APK update** in the hangar.
 - Android asks for installation approval. If prompted to allow Jumpers as an installation source, return to the hangar and tap Install again. The app grants read access to the one staged APK only. There is no background service when Jumpers is closed.
 
+## Logo assets
+
+The original transparent emblem is in `brand/jumpers.png`. The game, download page and native startup embed the same smaller copy so the logo also works offline. Run `bash brand/render.sh` with ImageMagick 7 to regenerate the committed image sizes after replacing the master. Keep the Android themed vector in sync. If the artwork changes, update the versioned browser icon filenames in the render script and `brand/embed.mjs` to refresh cached tabs.
+
+Publish `favicon.ico`, `jumpers-v6.png` and `touch-v6.png` from both `dist/` and `dist/download/` with their matching pages. Run the Android and Windows packaging steps for launcher icon changes. Game-only updates cannot replace native icons.
+
 ## Publishing updates
 
 Use Node 22+, npm ci and npm test from the source checkout. Keep the private signing directory outside the checkout. Set JUMPERS_KEYS to its absolute path. It contains the encrypted update.pem, jumpers.p12 (alias jumpers) and a file named password containing the passphrase. The public verification key in native/update-public.pem must match the original installed launcher.
@@ -165,4 +171,4 @@ Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, B
 - ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
 - Set JUMPERS_KEYS privately as described above.
 
-Run `npm run release -- 6` with a fresh build number. In addition to the three game files, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
+Run `npm run release -- 6` with a fresh build number. In addition to the three game files and browser icons, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
