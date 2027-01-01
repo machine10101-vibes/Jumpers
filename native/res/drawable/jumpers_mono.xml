@@ -1,9 +1,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="2560" android:viewportHeight="2560">
     <group android:translateX="653" android:translateY="653">
-        <!-- Separate the portal arcs from the J so themed icons retain negative space. -->
-        <path android:fillColor="#FFFFFFFF" android:pathData="M510,434 L605,309 L1177,102 L1027,390 L966,335 L786,803 Q743,936 674,967 Q431,1036 262,964 Q28,844 400,734 C139,980 453,962 538,832 L692,402 Z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M558,315 C92,206 76,436 560,696 L582,644 C220,421 197,294 516,368 Z M950,510 C1513,959 776,1115 336,1042 C993,991 1331,868 927,569 Z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M40,1179 L209,1022 L249,1046 Z M67,1217 L289,1065 L341,1084 Z"/>
+        <!-- Keep a clear gap between the angled J and the broken compass ring. -->
+        <path android:fillColor="#FFFFFFFF" android:pathData="M516,361 L627,224 L1225,140 L1114,307 L995,348 L881,824 L666,975 L367,1009 L245,937 L214,846 L445,684 L394,815 L438,854 L552,843 L645,755 L773,349 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M552,57 A575,575 0,0,0 57,552 L137,552 A495,495 0,0,1 552,137 Z M57,702 A575,575 0,0,0 552,1197 L552,1117 A495,495 0,0,1 137,702 Z M702,1197 A575,575 0,0,0 1197,702 L1117,702 A495,495 0,0,1 702,1117 Z M1197,552 A575,575 0,0,0 1138,365 L1069,401 A495,495 0,0,1 1117,552 Z M922,133 A575,575 0,0,0 702,57 L702,137 L743,145 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M627,12 L677,107 L627,204 L577,107 Z M12,627 L107,577 L204,627 L107,677 Z M627,1242 L577,1147 L627,1050 L677,1147 Z M1242,627 L1147,677 L1050,627 L1147,577 Z"/>
     </group>
 </vector>
