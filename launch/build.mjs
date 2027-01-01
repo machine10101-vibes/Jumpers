@@ -1,3 +1,4 @@
+import { branded } from '../brand/embed.mjs'
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync } from 'node:fs'
 const result = await build({
@@ -15,7 +16,7 @@ const credits = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed']
   .join('\n')
 mkdirSync('dist/download', { recursive: true })
 const html =
-  read('launch/index.html', 'utf8')
+  branded(read('launch/index.html', 'utf8'), 'dist/download')
     .replace('/*STYLE*/', () => file('.css'))
     .replace('/*APP*/', () => file('.js').replace(/<\/script/gi, '<\\/script')) +
   '\n<!--' +

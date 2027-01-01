@@ -113,11 +113,10 @@ header {
   letter-spacing: -0.6px;
   gap: 0.26em;
 }
-.brand svg {
-  width: 1.05em;
-  height: 1.05em;
-  color: var(--hot);
-  transform: skewX(-10deg);
+.brand .portalMark {
+  width: 1.4em;
+  height: 1.4em;
+  background: var(--jumpers-logo) center / contain no-repeat;
 }
 .actions {
   gap: 23px;

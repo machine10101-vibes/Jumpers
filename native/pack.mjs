@@ -1,3 +1,4 @@
+import { branded } from '../brand/embed.mjs'
 import { build as bundle } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync } from 'node:fs'
 import { createPrivateKey, sign, verify, constants } from 'node:crypto'
@@ -43,7 +44,7 @@ const login = await bundle({
   loader: { '.woff2': 'dataurl' },
 })
 const part = (suffix) => login.outputFiles.find((f) => f.path.endsWith(suffix)).text
-const bootstrap = file('native/shell.html')
+const bootstrap = branded(file('native/shell.html'))
   .replace('/*LOGIN_STYLE*/', () => part('.css'))
   .replace('/*LOGIN_JS*/', () => part('.js').replace(/<\/script/gi, '<\\/script'))
   .replace(

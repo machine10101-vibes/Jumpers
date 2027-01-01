@@ -33,9 +33,12 @@ h1 {
     0 4px #53342f,
     0 8px 30px #040711;
 }
-svg {
-  width: 8vh;
-  fill: #ff7839;
+.portalMark {
+  width: min(22vh, 24vw);
+  aspect-ratio: 1;
+  margin: auto;
+  background: var(--jumpers-logo) center / contain no-repeat;
+  filter: drop-shadow(0 0 16px #05cfff35);
 }
 p {
   color: #d9daea;

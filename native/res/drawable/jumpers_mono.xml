@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="2560" android:viewportHeight="2560">
+    <group android:translateX="653" android:translateY="653">
+        <!-- Separate the portal arcs from the J so themed icons retain negative space. -->
+        <path android:fillColor="#FFFFFFFF" android:pathData="M510,434 L605,309 L1177,102 L1027,390 L966,335 L786,803 Q743,936 674,967 Q431,1036 262,964 Q28,844 400,734 C139,980 453,962 538,832 L692,402 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M558,315 C92,206 76,436 560,696 L582,644 C220,421 197,294 516,368 Z M950,510 C1513,959 776,1115 336,1042 C993,991 1331,868 927,569 Z"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M40,1179 L209,1022 L249,1046 Z M67,1217 L289,1065 L341,1084 Z"/>
+    </group>
+</vector>
