@@ -357,12 +357,25 @@ function popup(title, html, actions) {
   $('modal').hidden = false
   let a = document.querySelector('article')
   a.innerHTML = '<h2>' + title + '</h2>' + html
-  for (let [name, fn, primary] of actions) {
+  for (let [name, fn, primary, disabled] of actions) {
     let b = button(a, name, () => {
       close()
       fn?.()
     })
     if (primary) b.className = 'primary'
+    b.disabled = !!disabled
+    if (b.querySelector('.part')) b.classList.add('choice')
+    if (name === 'Leave') b.classList.add('leave')
+  }
+  const bench = a.querySelector('.bench')
+  a.style.setProperty('--station-color', bench?.style.getPropertyValue('--station-color') || '')
+  if (bench) {
+    const toolbar = document.createElement('div')
+    toolbar.className = 'bench-actions'
+    const leave = a.querySelector('.leave')
+    for (const child of a.querySelectorAll('button:not(.choice,.primary,.leave)')) toolbar.append(child)
+    if (leave) toolbar.append(leave)
+    a.append(toolbar)
   }
   a.scrollTop = 0
 }

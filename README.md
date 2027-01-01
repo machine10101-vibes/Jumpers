@@ -20,7 +20,7 @@ Open [localhost on port 8080](http://127.0.0.1:8080). For an offline copy, run `
 - A perfect evade or block grants a four-second counter window. The next attack that connects gains 40% base damage across its entire sequence. Misses, ongoing volleys, drones and item effects leave the counter available.
 - Hit guardians during windup to build stagger 60% faster. Filling the blue bar cancels a pending attack and exposes the guardian for 2.4 seconds. Direct hits deal 25% extra damage during exposure. Guardians resist further stagger for six seconds after recovery.
 - Visit four new stops in a region to bank an upgrade. Finding all eight beyond the arrival point awards another. Choose from three items with V or Upgrade. Unclaimed choices travel through gates.
-- At drone stations, choose a gunner that prioritizes your visible target within 29 m or a medic that heals 6 HP per pulse. Repair cells stay ready at full health.
+- At drone stations, choose a gunner, medic or Warden. The gunner prioritizes your visible target within 29 m. A medic heals 6 HP and shortens burn and slow by 0.6s per pulse. The Warden raises a five-second barrier near a visible enemy within 18 m. It absorbs one hit and has a 22-second cooldown. Repair cells stay ready at full health.
 
 ## Controls
 
@@ -82,7 +82,16 @@ In the hangar or pause menu, cycle Graphics. High uses the display resolution. U
 
 Hunt crawlers, airborne hunters and artillery constructs. Jump over ground warnings or leave the marked area. Cinder and Frost elites burn and slow you. Recover by avoiding damage. Kills grant gold and experience. Spend gold on chests, three-choice markets and drones. Shrines give two items and summon three elites.
 
-The scrapper converts up to ten copies of one item into scrap. A printer exchanges one piece for its displayed item. A cauldron trades three for four copies. Review the exact payment before confirming. Scrap goes first. Rocket pods and arc relays can trigger each other once per hit chain.
+## Field stations
+
+- Browse markets before you have the gold. A market can refresh all three offers once for a third of its price, rounded up. Keep enough gold to pay for the item as well.
+- The scrapper recycles one copy by default. Switch to stack mode to convert up to ten copies or sell one scrap for gold.
+- Printers accept batches of one to three. They never take the item being printed.
+- Cauldrons fuse three items into four matching copies or two pairs. Protect one type when you have enough other materials. Both crafting stations use scrap first, then the largest stacks. Check the quoted cost before confirming.
+
+[Compare the station designs and menus](https://machine10101-vibes.github.io/Jumpers/field-kit/).
+
+Rocket pods and arc relays can trigger each other once per hit chain.
 
 ## Exploring the regions
 
@@ -135,7 +144,7 @@ Pilots keep their settings and loadouts in local storage. A passphrase selects a
 
 ## Android automatic updates
 
-- Install Jumpers 1.2.3 over the existing app to keep local pilots. The signed game and APK update independently. Only Android can install a new launcher icon. Launchers older than 1.2.0 need one manual APK install. Versions 1.2.0–1.2.2 can receive the new install prompt via the signed game. If permission is required on those versions, return from Settings and tap Install again.
+- Install Jumpers 1.2.4 over the existing app to keep local pilots. The signed game and APK update independently. Only Android can install a new launcher icon. Launchers older than 1.2.0 need one manual APK install. Versions 1.2.0–1.2.2 can receive the new install prompt via the signed game. If permission is required on those versions, return from Settings and tap Install again.
 - On startup, resume and every 15 minutes while open, Jumpers checks the Android manifest without using a cached response. APK requests include the version code. A failed check retries after one minute or when the player taps Retry. The staged file stays in private, non-backed-up storage. Size, SHA-256, package, version and signer must match.
 - Once the player is in the hangar, 1.2.3 opens Android's installer for a verified upgrade if permitted. Otherwise the player can allow installs from Jumpers and return to continue. Canceling leaves an install link without sending the player straight back to the installer. No checks run while the app is closed.
 
@@ -149,14 +158,14 @@ Publish the master at `jumpers-logo.png` and serve `favicon.ico`, `jumpers-v7.pn
 
 Use Node 22+, npm ci and npm test from the source checkout. Keep the private signing directory outside the checkout. Set JUMPERS_KEYS to its absolute path. It contains the encrypted update.pem, jumpers.p12 (alias jumpers) and a file named password containing the passphrase. The public verification key in native/update-public.pem must match the original installed launcher.
 
-For a game-only update, use an unused build number higher than the production manifest. The example uses 8.
+For a game-only update, use an unused build number higher than the production manifest. The example uses 9.
 
 ```sh
 npm run build
-node native/pack.mjs 8
+node native/pack.mjs 9
 ```
 
-Publish dist/index.html, dist/download/build-8.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
+Publish dist/index.html, dist/download/build-9.html and dist/download/release.json together at their corresponding paths on gh-pages, omitting the dist prefix. Retain existing downloads, manifests' referenced game files, the landing page and .nojekyll. Never overwrite a numbered payload. If a fix requires a rollback, sign the previous game as a higher build. Check that production serves the exact signed file with CORS enabled.
 
 Both launchers start with a self-contained game. They check the release manifest at startup, verify the game and metadata with RSA-PSS/SHA-256, and reverify the cached copy offline. They fall back to the included game without a valid update. Keep the HTML below 4 MB. Keep the signed shell field at the minimum compatible protocol. Raise it only when a game actually needs a newer launcher. HOST describes supported protocol, independent of Android versionCode or Windows VERSIONINFO.
 
@@ -170,4 +179,4 @@ Use Linux with Bash, zip, unzip, sha256sum, Java 17+, Android SDK Platform 35, B
 - ZIG points to the zig executable. WEBVIEW2 points to the SDK root containing build/native and LICENSE.txt.
 - Set JUMPERS_KEYS privately as described above.
 
-Run `npm run release -- 8` with a fresh build number. In addition to the three game files and browser icons, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, the versioned Android APK and ZIP, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.
+Run `npm run release -- 9` with a fresh build number. In addition to the three game files and browser icons, publish only download/index.html, download/android.json, download/Jumpers.apk, download/Jumpers.exe, download/Jumpers-Android.zip, the versioned Android APK and ZIP, download/Jumpers-Windows.zip and download/SHA256SUMS.txt from dist. Keep signing files, intermediate files and generated build directories private. Windows requires the x64 WebView2 Runtime. The EXE has no Authenticode signature. If signing with a trusted publisher certificate, run `bash native/downloads.sh` after signing to regenerate both ZIPs and checksums. Test fresh installation, offline startup, login and upgrades on both platforms.

@@ -1557,3 +1557,121 @@ test('gunner follows a visible aimed target then falls back when it leaves range
   assert.equal(aimed.hp, before)
   assert.ok(close.hp < close.max)
 })
+
+// Use the actual station actions, including stale callbacks and cancellations.
+function openWorkshop(r, type) {
+  const o = r.objects.find(o => o.type === type && !o.used)
+  r.p.copy(o.p)
+  r.lock = noop
+  const menu = {o}
+  r.popup = (title, note, buttons) => Object.assign(menu, {title, note, buttons})
+  menu.press = label => {
+    const action = menu.buttons.find(([text]) => text.includes(label))
+    assert.ok(action, label)
+    assert.ok(!action[3], label)
+    action[1]()
+  }
+  r.interact()
+  return menu
+}
+
+test('market previews a shortfall and can refresh all three offers once without double charging', () => {
+  const r = game()
+  const m = openWorkshop(r,'Market')
+  assert.match(m.note,/Need/)
+  m.buttons[0][1]()
+  assert.equal(r.gold,0)
+  r.gold = 64
+  r.interact()
+  const old = m.o.offers
+  const stale = m.buttons[0][1]
+  m.press('Refresh all')
+  stale()
+  assert.equal(r.gold,58)
+  assert.ok(m.o.offers.every((v,i) => v !== old[i]))
+  assert.equal(m.buttons.length,4)
+  const buy = m.buttons[0][1]
+  buy()
+  buy()
+  assert.equal(r.gold,41)
+  assert.equal(r.inv.reduce((a,b)=>a+b),1)
+})
+test('scrapper preserves spares by default, caps stacks and pays for scrap once', () => {
+  const r = game()
+  r.inv[4] = 12
+  r.hp = r.max
+  const m = openWorkshop(r,'Scrapper')
+  m.press('Iron heart')
+  assert.equal(r.inv[4],11)
+  assert.equal(r.hp,r.max)
+  r.interact()
+  m.press('Switch to stack')
+  m.press('Iron heart')
+  assert.equal(r.inv[4],1)
+  assert.equal(r.inv[9],11)
+  r.interact()
+  const sell = m.buttons.find(([s])=>s.includes('Sell'))[1]
+  sell()
+  sell()
+  assert.equal(r.inv[9],10)
+  assert.equal(r.gold,4)
+})
+test('printer rejects self-payment and commits the exact batch quote once', () => {
+  const r = game()
+  const m = openWorkshop(r,'Printer')
+  m.o.reward = 5
+  r.inv[5] = 2
+  r.interact()
+  assert.ok(m.buttons[0][3])
+  r.inv[9] = 3
+  r.interact()
+  m.press('Set quantity · 3')
+  assert.match(m.note,/3 × Scrap/)
+  const print = m.buttons[0][1]
+  print()
+  print()
+  assert.equal(r.inv[5],5)
+  assert.equal(r.inv[9],0)
+  assert.ok(!m.o.used)
+})
+test('split fusion keeps the protected stack and spends exactly three items once', () => {
+  const r = game()
+  const m = openWorkshop(r,'Cauldron')
+  m.o.reward = 5
+  m.o.offers = [2,5,7]
+  r.inv[4] = 3
+  r.inv[6] = 2
+  r.inv[9] = 1
+  r.interact()
+  m.press('Protect Iron heart')
+  m.press('Split 2 + 2')
+  assert.match(m.note,/2 × Leech fang/)
+  m.press('Fuse items')
+  assert.deepEqual(r.inv,[0,0,2,0,3,2,0,0,0,0])
+  assert.ok(m.o.used)
+})
+test('medic cleanses at full health and Warden guards only near threats, even after a gate', () => {
+  const r = game()
+  r.gold = 500
+  openWorkshop(r,'Drone').press('Medic')
+  openWorkshop(r,'Drone').press('Warden')
+  assert.match(r.fleet(), /1 medic \/ 1 warden/)
+  r.stage++
+  r.enter()
+  r.enemies = []
+  r.slow = 2
+  r.step(.02)
+  assert.ok(Math.abs(r.slow - 1.38)<.001)
+  assert.equal(r.barrier <= 0,true)
+  r.spawn(0,r.p.x+4,r.p.z)
+  r.droneCD = 0
+  r.step(.02)
+  assert.equal(r.barrier,5)
+  r.immune = 0
+  const hp = r.hp
+  r.harm(10)
+  assert.equal(r.hp,hp)
+  r.droneCD = 0
+  r.step(.02)
+  assert.ok(r.barrier <= 0)
+})
