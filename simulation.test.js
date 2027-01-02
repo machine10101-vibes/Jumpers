@@ -55,6 +55,7 @@ test('gate waits for both requirements, then planet and moon routes work', () =>
     r.interact()
   }
   assert.equal(r.loops, 1)
+  assert.deepEqual([...r.relics], [0, 1, 2, 3, 4])
   assert.equal(r.stage, 0)
   assert.ok(r.inv.reduce((a, b) => a + b) >= 10)
   r.stage = 4
@@ -68,6 +69,7 @@ test('gate waits for both requirements, then planet and moon routes work', () =>
   assert.ok(r.boss.hp > 0)
   r.hit(r.boss, 1e6)
   r.step(0.04)
+  assert.deepEqual([...r.relics], [0, 1, 2, 3, 4])
   assert.ok(r.done)
 })
 function advance(r, seconds) {
@@ -1674,4 +1676,128 @@ test('medic cleanses at full health and Warden guards only near threats, even af
   r.droneCD = 0
   r.step(.02)
   assert.ok(r.barrier <= 0)
+})
+
+test('locked rail stops at cover and Briar Seed heals only on a bounty', () => {
+  const r = game()
+  const boss = r.boss = dummy(r, 3, 12)
+  r.prepare(boss)
+  const ground = r.ground
+  r.ground = (x, z) => z > boss.p.z + 5 ? 1000 : -1000
+  r.advanceCue(boss, 0.56)
+  const strip = boss.cue.zones[0]
+  assert.equal(strip.length, 5.5)
+  assert.equal(r.inZone(strip), false)
+  r.ground = ground
+  r.hit(boss, 1e8, 0)
+  assert.ok(r.relics.has(0))
+  r.stage++
+  r.enter()
+  r.inv.fill(0)
+  r.hp = r.max / 2
+  r.xp = 0
+  r.streak = 3
+  r.streakTimer = 5
+  const hp = r.hp
+  r.hit(dummy(r), 1e8, 0)
+  assert.equal(r.hp, hp)
+  r.hit(dummy(r), 1e8, 0)
+  assert.equal(r.hp, hp + r.max * 0.08)
+})
+
+test('fan locks its launch point and Kiln Heart preserves longer boosts', () => {
+  const r = game(7)
+  const e = dummy(r, 3, 10)
+  e.attacks = 1
+  r.prepare(e)
+  r.advanceCue(e, 0.6)
+  const origin = e.p.clone()
+  e.p.y += 1
+  r.advanceCue(e, 0.6)
+  assert.equal(r.shots.length, 3)
+  assert.ok(r.shots.every(b => b.o.position.equals(origin)))
+  r.relics.add(1)
+  r.skill(2)
+  assert.ok(r.harm(5))
+  assert.equal(r.boost, 2)
+  r.boost = 7
+  r.evaded = false
+  assert.ok(r.harm(5))
+  assert.equal(r.boost, 7)
+})
+
+test('slam rotates with aim and Frost Bell interrupts only nearby adds', () => {
+  const r = game()
+  const e = dummy(r, 3, 10)
+  r.stage = 2
+  e.p.copy(r.p).setX(r.p.x - 10)
+  e.attacks = 2
+  r.prepare(e)
+  r.advanceCue(e, 0.55)
+  const [main, left, right] = e.cue.zones
+  assert.equal(left.center.x, main.center.x + 2)
+  assert.equal(Math.abs(left.center.z - right.center.z), 10)
+  r.p.copy(main.center).lerp(left.center, 0.5)
+  const hits = []
+  r.harm = damage => hits.push(damage)
+  r.advanceCue(e, 1)
+  assert.deepEqual(hits, [29])
+  const near = r.spawn(1, e.p.x + 2, e.p.z)
+  near.p.copy(e.p).addScalar(1)
+  const far = r.spawn(0, e.p.x + 22, e.p.z)
+  far.p.copy(e.p).setX(e.p.x + 15)
+  r.prepare(near)
+  r.relics.add(2)
+  r.pressureGuardian(e, 600)
+  assert.equal(near.stun, 2)
+  assert.equal(near.cue, null)
+  assert.equal(far.stun, 0)
+})
+
+test('breaking a guardian clears only its volley and Forked Coil arcs once', () => {
+  const r = game(7)
+  const caster = dummy(r, 1, 6)
+  const e = r.spawn(3, r.p.x + 3, r.p.z - 6)
+  const add = r.spawn(1, r.p.x + 4, r.p.z - 6)
+  const target = r.p.clone().add(new T.Vector3(0, 1.1, 0))
+  r.projectile(caster, target)
+  r.projectile(e, target)
+  const bolt = r.shots[1].o
+  r.pressureGuardian(e, 600)
+  assert.equal(r.shots.length, 1)
+  assert.equal(bolt.parent, null)
+  r.relics.add(3)
+  r.skill(2)
+  r.threats(0.75)
+  assert.equal(r.returns, 1)
+  assert.equal(caster.hitCount, 1)
+  assert.equal([e, add].filter(foe => foe.hp < foe.max).length, 1)
+})
+
+test('cleared gate accelerates only inside and Last Light cannot refresh across loops', () => {
+  const r = game()
+  r.p.copy(r.gate)
+  r.interact()
+  r.immune = 999
+  r.step(0.05)
+  const rate = r.charge
+  r.hit(r.boss, 1e6)
+  r.step(0.05)
+  assert.ok(Math.abs(r.charge - 2.5 * rate) < 1e-6)
+  const charge = r.charge
+  r.p.x += 38
+  r.step(0.05)
+  assert.equal(r.charge, charge)
+  r.relics.add(4)
+  r.burn = r.slow = 2
+  r.hp = 0.01
+  r.step(0.05)
+  assert.equal(r.hp, r.max / 4)
+  assert.equal(r.immune, 1.5)
+  assert.equal(r.burn + r.slow, 0)
+  assert.match(r.inventory(), /Spent/)
+  r.enter()
+  r.immune = 0
+  r.harm(1e6)
+  assert.equal(r.done, true)
 })

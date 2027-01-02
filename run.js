@@ -17,6 +17,7 @@ import * as T from 'three'
 import { V, tau, group, orb, hoop, rock, plasma, pilot, dispose, rod } from './models.js'
 import { height, landscape, shadow, station, glow, regions, shell } from './world.js'
 import { kits, gear, items, scale, route, proc, enraged, exposureTime } from './rules.js'
+import { relics } from './relics.js'
 import { beast, lords } from './foes.js'
 import { encounters, attackTiming } from './roster.js'
 import { icon } from './icons.js'
@@ -74,6 +75,8 @@ export class Run {
     this.totalDamage = 0
     this.bestStreak = 0
     this.rewards = []
+    this.relics = new Set()
+    this.reviveUsed = false
     this.summits = 0
     this.landings = 0
     this.returns = 0
@@ -345,6 +348,11 @@ export class Run {
       (this.summits ? '<p>Summits cleared · ' + this.summits + '</p>' : '') +
       (this.landings || this.returns ? '<p>Meteor strikes ' + this.landings +
         ' &nbsp; · &nbsp; Shots returned ' + this.returns + '</p>' : '') +
+      [...this.relics].map(i => {
+        const { color, name, effect } = relics[i]
+        return '<p><b style="color:' + color + '">' + name + '</b> · ' +
+          (i === 4 && this.reviveUsed ? 'Spent' : effect) + '</p>'
+      }).join('') +
       this.inv
         .map((n, i) => (n ? '<p>' + n + ' × ' + items[i][0] + ' — ' + items[i][1] + '</p>' : ''))
         .join('')
@@ -572,6 +580,20 @@ export class Run {
     e.stun = exposureTime
     e.resistUntil = this.t + exposureTime + 6
     this.breaks++
+    this.shots = this.shots.filter(b => {
+      if (b.caster !== e) return true
+      dispose(b.o)
+      return false
+    })
+    if (this.relics.has(2)) {
+      shockwave(this, e.p, relics[2].color, 14)
+      for (const foe of this.live) {
+        if (foe.boss || foe.p.distanceToSquared(e.p) > 14 ** 2) continue
+        this.cancelCue(foe)
+        foe.stun = Math.max(foe.stun, 2)
+        sparks(this, foe.p, '!#a7eeff', 0.72)
+      }
+    }
     this.tone(250, 0.38, 0.08, 'triangle', 48)
     shockwave(this, e.p, '#70ffed', 7)
     sparks(this, e.p, '!#afffff', 1.9)
@@ -663,6 +685,10 @@ export class Run {
       if (this.streak % 5 === 0) {
         const bounty = this.streak + 1
         this.gold += bounty
+        if (this.relics.has(0) && this.hp < this.max && this.hp > 0) {
+          this.hp = Math.min(this.max, this.hp + this.max * 0.08)
+          shockwave(this, this.p, relics[0].color, 2.6)
+        }
         this.say('Momentum bounty +$' + bounty)
         this.tone(720, 0.2, 0.05, 'triangle', 1180)
       } else if (this.streak >= 3) this.say(this.streak + ' kill momentum')
@@ -677,7 +703,12 @@ export class Run {
       }
       if (e.boss) {
         this.award(ri(9), 2)
-        this.say(lords[this.stage] + ' defeated')
+        const relic = relics[this.stage]
+        if (e === this.boss && relic && !this.relics.has(this.stage)) {
+          this.relics.add(this.stage)
+          this.say(lords[this.stage] + ' defeated · ' + relic.name + ' acquired')
+          shockwave(this, this.p, relic.color, 4)
+        } else this.say(lords[this.stage] + ' defeated')
       }
     }
     let others = this.live.filter((x) => x !== e && dist(x.p, e.p) < 17)
@@ -718,6 +749,7 @@ export class Run {
         this.counterUntil = this.t + 4
         if (this.cast?.released) this.cast.beforeEvade = true
         this.perfectDodges++
+        if (this.relics.has(1)) this.boost = Math.max(this.boost, 2)
         this.impactPulse = Math.max(this.impactPulse, 0.42)
         this.lastCrit = false
         shockwave(this, this.p.clone().add(V(0, 1.2, 0)), '#62ffff', 2.4)
@@ -857,17 +889,17 @@ export class Run {
     if (i !== 0) this.cd[i] = def[3]
     return true
   }
-  projectile(e, aim, deviation = 0) {
+  projectile(e, aim, deviation = 0, origin = e.p) {
     let v = aim
       .clone()
-      .sub(e.p)
+      .sub(origin)
       .normalize()
       .applyAxisAngle(V(0, 1, 0), deviation)
       .multiplyScalar(e.boss ? 14 : 11)
     let o = orb(
       this.scene,
       e.elite === 2 ? '!#65ffff' : '!#ffca66',
-      ...e.p.toArray(),
+      ...origin.toArray(),
       0.26,
       0.26,
       0.26,
@@ -904,12 +936,26 @@ export class Run {
     if (c.kind === 'rail') {
       const dir = c.target.clone().sub(e.p).setY(0).normalize()
       if (!dir.lengthSq()) dir.copy(e.face)
-      zone(e.p.clone(), 2.63, 32, dir, 46)
+      // Clip both the danger strip and damage at the first ridge along the locked sightline.
+      const range = Math.max(1, dist(e.p, c.target))
+      let length = 46
+      for (let d = 0.5; d <= length; d += 0.5) {
+        const y = e.p.y + (c.target.y - e.p.y) * Math.min(1, d / range)
+        if (this.ground(e.p.x + dir.x * d, e.p.z + dir.z * d) >= y) {
+          length = d
+          break
+        }
+      }
+      zone(e.p.clone(), 2.63, 32, dir, length)
     } else if (c.kind === 'bite') zone(e.p.clone(), 3.55, 14)
     else if (c.kind === 'mortar') zone(c.target.clone(), 3.94, 23)
     else if (c.kind === 'slam') {
       zone(c.target.clone(), 4.2, 29)
-      if (this.stage >= 1) for (let s of [-1, 1]) zone(c.target.clone().add(V(s * 5, 0, 2)), 3, 21)
+      if (this.stage >= 1) {
+        const right = V(e.face.z, 0, -e.face.x)
+        const front = c.target.clone().addScaledVector(e.face, 2)
+        for (const s of [-1, 1]) zone(front.clone().addScaledVector(right, s * 5), 3, 21)
+      }
       if (this.stage === 5 && enraged(e)) zone(e.p.clone(), 8, 40)
     }
     if (c.kind === 'mortar') {
@@ -917,6 +963,7 @@ export class Run {
       e.flare.visible = false
     }
     if (c.kind === 'fan') {
+      c.origin = e.p.clone()
       c.rays = []
       const max = 2 + Math.ceil(this.stage * 0.6)
       for (let j = -max; j <= max; j++) {
@@ -971,12 +1018,14 @@ export class Run {
     if (c.kind === 'bolt') this.projectile(e, c.target)
     if (c.kind === 'fan') {
       const count = this.fanCount(e)
-      for (let j = -count; j <= count; j++) this.projectile(e, c.target, j * fanSpacing)
+      for (let j = -count; j <= count; j++) this.projectile(e, c.target, j * fanSpacing, c.origin)
     }
+    // Overlapping slam circles are one impact, including the lunar shockwave.
+    const impact = c.zones.reduce((max, z) => this.inZone(z) ? Math.max(max, z.dmg) : max, 0)
+    if (impact) this.harm(impact, c.kind === 'rail' ? 0 : e.elite || (this.stage === 2 && e.boss ? 2 : 0), e.p)
     for (const z of c.zones) {
-      const { dir, center, rad, dmg, length } = z
+      const { dir, center, rad, length } = z
       if (dir) {
-        if (this.inZone(z)) this.harm(dmg, 0, e.p)
         let start = e.p.clone().add(V(0, 0.44, 0))
         // Follow the floor profile using the same axis as the warning.
         for (let j = 1; j <= 10; j++) {
@@ -989,8 +1038,6 @@ export class Run {
         }
         this.tone(103, 0.46, 0.097, 'sawtooth', 32)
       } else {
-        if (this.inZone(z))
-          this.harm(dmg, e.elite || (this.stage === 2 && e.boss ? 2 : 0), e.p)
         const p = V(center.x, this.ground(center.x, center.z) + 0.18, center.z)
         const color = e.elite === 2 ? '!#44eeff' : '!#ff673a'
         if (c.kind !== 'bite') {
@@ -1033,13 +1080,13 @@ export class Run {
       if (!line.visible) continue
       const path = c.target
         .clone()
-        .sub(e.p)
+        .sub(c.origin)
         .applyAxisAngle(V(0, 1, 0), index * fanSpacing)
-      line.position.copy(e.p).addScaledVector(path, 0.5)
+      line.position.copy(c.origin).addScaledVector(path, 0.5)
       line.scale.set(0.009 + f * 0.012, path.length(), 0.009 + f * 0.012)
       line.quaternion.setFromUnitVectors(V(0, 1, 0), path.normalize())
     }
-    const a = c.locked && c.kind === 'fan' ? e.p : e.flare.getWorldPosition(V()),
+    const a = c.locked && c.kind === 'fan' ? c.origin : e.flare.getWorldPosition(V()),
       line = c.target.clone().sub(a)
     c.ray.visible = !c.zones.length
     c.ray.position.copy(a).lerp(c.target, 0.5)
@@ -1154,7 +1201,9 @@ export class Run {
           this.say('Shot returned · Double base damage')
           tracer(this, p, caster.p, '!#69ffd8', 0.088, 0.29, V(0, 1.3, 0), 0, 'arrow')
           shockwave(this, caster.p, '#62fdd2', 1.9)
+          const other = this.relics.has(3) && this.visibleTargets(caster.p, 12).find(t => t !== caster)
           this.hit(caster, b.dmg * 2, 0, new Set(), p)
+          if (other?.hp > 0) this.arcStrike(caster.p, other, b.dmg, 0, p)
         }
         b.life = 0
       }
@@ -1429,7 +1478,7 @@ export class Run {
     this.threats(dt)
     if (this.done) return
     if (this.boss && this.inside && this.stage !== 5)
-      this.charge = Math.min(100, this.charge + (dt * 100) / 27)
+      this.charge = Math.min(100, this.charge + (dt * 100) / (this.boss.hp > 0 ? 27 : 18))
     if (this.stage === 5 && this.boss.hp <= 0) return this.end(true)
     this.visuals(dt)
   }
@@ -1452,6 +1501,19 @@ export class Run {
   }
   end(won) {
     if (this.done) return
+    if (!won && this.hp <= 0 && this.relics.has(4) && !this.reviveUsed) {
+      this.reviveUsed = true
+      this.hp = this.max * 0.25
+      this.immune = 1.5
+      for (const key of ['burn', 'slow']) {
+        this[key] = 0
+        if (this.statusFX[key]) this.statusFX[key].life = 0
+      }
+      this.say('Last Light · Revived')
+      this.tone(440, 0.52, 0.07, 'sine', 1320)
+      shockwave(this, this.p, relics[4].color, 7)
+      return
+    }
     this.done = true
     this.hp = Math.max(0, this.hp)
     for (const e of this.enemies) this.cancelCue(e)

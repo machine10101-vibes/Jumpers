@@ -76,7 +76,7 @@ export function draw(r) {
           ? ['Alignment · ' + (r.planet ? 'Planet' : 'Moon'), 'Activate the gate']
           : ['Find the teleporter']
         : [
-            (r.inside ? 'Charge the gate' : 'Enter the dome') + ' (' + Math.floor(r.charge) + '%)',
+            (r.inside ? (r.boss.hp > 0 ? 'Charge the gate' : 'Charge ×1.5') : 'Enter the dome') + ' (' + Math.floor(r.charge) + '%)',
             'Defeat the boss',
           ]
   html(

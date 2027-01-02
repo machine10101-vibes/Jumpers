@@ -4,6 +4,7 @@ import { beast, lords } from './foes.js'
 import { animateEnemy } from './impact.js'
 import { regions, light, glow } from './world.js'
 import { dispose, group, hoop, bake, box, tau } from './models.js'
+import { relics } from './relics.js'
 import './bestiary.css'
 
 // Use the hangar's existing renderer. Only the displayed creature is allocated.
@@ -24,7 +25,11 @@ export function fieldGuide($) {
     radius,
     center,
     lift,
-    drag = null
+    zoom = 1,
+    speed = 1,
+    filter = -1
+  const pointers = new Map()
+  const filters = [...$('guideFilters').children]
   light(scene, '#e8ebff', '#9f728b', '#fff3df', 2.15)
   const rim = new T.DirectionalLight()
   rim.position.set(3, 2, -4)
@@ -53,7 +58,7 @@ export function fieldGuide($) {
       w = innerWidth,
       h = innerHeight
     const dim = Math.max(1, Math.min(box.width, box.height))
-    const dist = (radius * 3.8 * h) / dim
+    const dist = (radius * 3.78 * h) / (dim * zoom)
     camera.position.set(0, dist * 0.226, dist)
     camera.lookAt(0, 0, 0)
     camera.setViewOffset(w, h, (w - box.width) / 2 - box.x, (h - box.height) / 2 - box.y, w, h)
@@ -74,7 +79,7 @@ export function fieldGuide($) {
     stand.rotation.y = 0
     stand.position.y = 0
     const bounds = new T.Box3()
-    visual.updateMatrixWorld(true)
+    stand.updateMatrixWorld(true)
     visual.traverse((o) => {
       if (o.isMesh) bounds.expandByObject(o, true)
     })
@@ -88,13 +93,53 @@ export function fieldGuide($) {
     haze.scale.setScalar(radius * 6.4)
     haze.material.color.set(accent[stage])
     $('mobClass').textContent =
-      ['Ground hunter', 'Flying shooter', 'Heavy artillery', 'Guardian'][type] +
-      '   /   Drag to turn'
+      ['Ground hunter', 'Flying shooter', 'Heavy artillery', 'Guardian'][type] + '   /   Drag to turn'
     $('mobName').textContent = visual.name
-    $('replayAttack').textContent = 'Preview ' + attackTiming(type, 0).kind
+    const relic = boss && relics[stage]
+    $('noteTitle').textContent = relic ? '◆  Run relic  /  ' + relic.name : boss ? '◆  Final encounter' : '◆  Field notes'
+    $('noteBody').textContent = relic ? relic.effect : [
+      'Leap over the bite or pull away once its target locks.',
+      'A perfect evade can send a bolt back for double base damage.',
+      'Leave the marked circle before the shell lands. Save a dash for overlapping strikes.',
+      'Break the Regent to clear its bolts. Expect an extra slam at close range when enraged.',
+    ][type]
+    const picker = $('attackPicker')
+    picker.replaceChildren()
+    for (let j = 0; j < (boss ? 3 : 1); j++) {
+      const button = document.createElement('button')
+      button.textContent = attackTiming(type, j).kind
+      button.onclick = () => attack(j)
+      picker.append(button)
+    }
+    $('replayAttack').hidden = !boss
+    indicate(0)
+    timeline(attackTiming(type, 0), 'Ready', 0)
     for (const [j, button] of [...$('guideList').children].entries())
       button.setAttribute('aria-pressed', j === index)
-    frame()
+    $('guideList').children[index].scrollIntoView({ block: 'nearest' })
+    setZoom(1)
+  }
+  function applyFilter(role) {
+    filter = role
+    filters.forEach((button, j) => button.setAttribute('aria-pressed', j - 1 === role))
+    const buttons = [...$('guideList').children]
+    let count = 0
+    buttons.forEach((button, i) => {
+      const type = rosters[state.stage][i]?.type ?? 3
+      button.hidden = role !== -1 && type !== role
+      if (!button.hidden) count++
+    })
+    $('guideCount').textContent = role < 0 ? '15 species + guardian' : count + ' / 16 shown'
+    select(buttons[index].hidden ? buttons.findIndex(b => !b.hidden) : index)
+  }
+  filters.forEach((button, i) => button.onclick = () => applyFilter(i - 1))
+  function move(step) {
+    const buttons = $('guideList').children
+    let next = index
+    do {
+      next = (next + step + buttons.length) % buttons.length
+    } while (buttons[next].hidden)
+    if (next !== index) select(next)
   }
   function region(n) {
     const stage = (state.stage = (n + regions.length) % regions.length)
@@ -112,17 +157,36 @@ export function fieldGuide($) {
       button.onclick = () => select(i)
       list.append(button)
     })
-    select(index)
+    applyFilter(filter)
   }
-  function attack() {
-    if (enemy.cue) return
-    const cue = attackTiming(enemy.type, enemy.attacks)
+  function indicate(i) {
+    const buttons = [...$('attackPicker').children]
+    buttons.forEach((button, j) => button.setAttribute('aria-pressed', j === i % buttons.length))
+  }
+  function timeline(cue, phase, time) {
+    const total = cue.wind + cue.lock
+    const track = $('guideTrack')
+    track.style.setProperty('--lock', 100 * cue.wind / total + '%')
+    track.firstElementChild.style.transform = 'scaleX(' + Math.min(1, time / total) + ')'
+    $('guidePhase').textContent = phase
+    $('guideTime').textContent = Math.max(0, total - time).toFixed(2) + ' s'
+  }
+  function attack(i) {
+    const cue = attackTiming(enemy.type, i)
     elapsed = 0
+    enemy.attacks = i
     enemy.recoil = 0
     enemy.cue = { ...cue, elapsed }
-    $('replayAttack').textContent = cue.kind + ' · windup'
+    indicate(i)
+    timeline(cue, 'Windup', elapsed)
+  }
+  $('guideSpeed').onclick = () => {
+    speed = speed === 1 ? 0.5 : 1
+    $('guideSpeed').textContent = speed + '×'
+    $('guideSpeed').setAttribute('aria-pressed', speed === 0.5)
   }
   function close() {
+    pointers.clear()
     dispose(enemy.visual)
     enemy = null
     panel.hidden = true
@@ -138,17 +202,38 @@ export function fieldGuide($) {
   $('guideClose').onclick = close
   $('earlierRegion').onclick = () => region(state.stage - 1)
   $('laterRegion').onclick = () => region(state.stage + 1)
-  $('replayAttack').onclick = attack
-  area.onpointerdown = (e) => {
+  $('replayAttack').onclick = () => attack(enemy.cue ? enemy.attacks + 1 : enemy.attacks)
+  function setZoom(z) {
+    zoom = T.MathUtils.clamp(z, 0.75, 2.5)
+    $('fitGuide').textContent = Math.round(zoom * 100) + '%'
+    frame()
+  }
+  $('zoomInGuide').onclick = () => setZoom(zoom + 0.25)
+  $('zoomOutGuide').onclick = () => setZoom(zoom - 0.25)
+  $('fitGuide').onclick = () => {
+    angle = -0.44
+    setZoom(1)
+  }
+  area.onwheel = e => {
+    if (e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    setZoom(zoom - Math.sign(e.deltaY) * 0.12)
+  }
+  area.onpointerdown = e => {
+    if (pointers.size >= 2) return
     area.setPointerCapture(e.pointerId)
-    drag = { x: e.clientX, angle }
+    pointers.set(e.pointerId, new T.Vector2(e.clientX, e.clientY))
   }
-  area.onpointermove = (e) => {
-    if (drag) angle = drag.angle + (e.clientX - drag.x) * 0.014
+  area.onpointermove = e => {
+    const point = pointers.get(e.pointerId)
+    if (!point) return
+    const other = [...pointers.values()].find(v => v !== point)
+    const gap = other && point.distanceTo(other)
+    if (!other) angle += (e.clientX - point.x) * 0.014
+    point.set(e.clientX, e.clientY)
+    if (gap > 2) setZoom(zoom * point.distanceTo(other) / gap)
   }
-  area.onlostpointercapture = () => {
-    drag = null
-  }
+  area.onlostpointercapture = e => pointers.delete(e.pointerId)
   window.addEventListener('resize', frame)
   return {
     get open() {
@@ -156,10 +241,11 @@ export function fieldGuide($) {
     },
     key(key) {
       if (key === 'Escape') close()
-      if (key === 'ArrowLeft') select(index - 1)
-      if (key === 'ArrowRight') select(index + 1)
+      if (key === 'ArrowLeft') move(-1)
+      if (key === 'ArrowRight') move(1)
     },
     render(renderer, dt) {
+      dt *= speed
       state.t += dt
       const cue = enemy.cue
       if (cue) {
@@ -170,10 +256,10 @@ export function fieldGuide($) {
           enemy.cue = null
           enemy.recoil = 0.34
           enemy.attacks++
-          $('replayAttack').textContent = 'Preview ' + attackTiming(enemy.type, enemy.attacks).kind
-        } else if (elapsed >= cue.wind && !cue.locked) {
-          cue.locked = true
-          $('replayAttack').textContent = cue.kind + ' · locked'
+          timeline(cue, 'Released', elapsed)
+        } else {
+          cue.locked = elapsed >= cue.wind
+          timeline(cue, cue.locked ? 'Locked' : 'Windup', elapsed)
         }
       } else enemy.recoil = Math.max(0, enemy.recoil - dt)
       animateEnemy(state, enemy, state.t, dt, 0)

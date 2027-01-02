@@ -866,6 +866,7 @@ export function guardian(p, stage, shell) {
     }
     const joint = group(p, s * 1.076, 1.01, -0.588)
     p.userData.fins.push(joint)
+    regalia(p, joint, stage, s)
     if (stage === 0) {
       const branch = V(s * 0.739, 0.963, 0.034)
       rod(joint, '#67372c', V(), branch, 0.163, 0.642)
@@ -1004,4 +1005,112 @@ export function guardian(p, stage, shell) {
       )
   }
   bake(head)
+}
+
+// Ridge and luminous midrib share a curve so the highlights follow moving fins.
+function plume(p, a, mid, tip, width, shell, vein) {
+  blade(p, shell, a, mid, tip, width, undefined, 0.58)
+  blade(p, vein, a.clone().add(V(0, 0, 0.02)), mid.clone().add(V(0, 0, width)), tip, width * 0.1)
+}
+
+function regalia(p, joint, stage, s) {
+  if (stage === 0) {
+    // Three scales of foliage, from a canopy at the antlers to a skirt at the wrists.
+    for (let j = 0; j < 6; j++) {
+      const t = j / 5
+      const base = V(s * (0.12 + 0.78 * t), 0.16 + 0.33 * t, 0)
+      const tip = V(s * (-0.48 + 2.67 * t), 1.97 - 0.87 * t * t, 0.16)
+      const mid = V(s * (t * 1.5 - 0.37), 1.37, 0.28)
+      plume(joint, base, mid, tip, 0.235,
+        j % 2 ? '#61b441' : '#137556', '!#dafa75')
+      const node = new T.QuadraticBezierCurve3(base, mid, tip).getPoint(0.48)
+      rock(joint, '!#ffbd53', node.x, node.y, node.z + 0.13, 0.082, 0.13, 0.08)
+    }
+    for (let j = 0; j < 5; j++) {
+      const x = 0.73 + j * 0.235
+      plume(p, V(s * x, 0.75, 0.49), V(s * (x + 0.68), 0.06, 0.78),
+        V(s * (x + 0.41), -1.55 + j * 0.28, 0.42), 0.24,
+        j % 2 ? '#218f54' : '#77b932', '!#d4f76e')
+    }
+    for (let j = 0; j < 7; j++) {
+      const a = tau * j / 7
+      rock(p, j % 2 ? '#ff8532' : '#ed3864', s * 1.47 + 0.21 * sin(a), 0.65 + 0.21 * cos(a),
+        0.905, 0.13, 0.25, 0.1, 0, 0, -a)
+    }
+    rock(p, '!#ffed8b', s * 1.47, 0.65, 1.01, 0.16, 0.16, 0.1)
+  } else if (stage === 1) {
+    // Ceramic collars, inset ember vanes and counter-rotating impellers.
+    const x = s * 1.94
+    const rotor = group(p, x, 0.39, 0.56)
+    p.userData.rotors ??= []
+    p.userData.rotors.push(rotor)
+    cyl(p, ink, x, 0.39, 0, 0.78, 1.04, 0.89, 16, PI / 2)
+    for (let j = 0; j < 16; j++) {
+      const a = tau * j / 16
+      box(p, j % 4 ? steel : '#fd6925', x + 0.72 * sin(a), 0.39 + 0.72 * cos(a),
+        0.4, 0.252, 0.16, 0.35, 0, 0, -a)
+      box(rotor, j % 2 ? '!#ff5819' : '!#ffc140', 0.415 * sin(a), 0.415 * cos(a), 0, 0.102, 0.426, 0.065, 0, 0, -a + 0.48 * s)
+    }
+    cyl(rotor, '#ab2022', 0, 0, 0.05, 0.27, 0.15, 0.81, 8, PI / 2)
+    rock(rotor, '!#fff597', 0, 0, 0.16, 0.145, 0.145, 0.1)
+    bake(rotor)
+    for (let j = 0; j < 4; j++) {
+      const y = 0.23 - 0.18 * j
+      box(p, ink, s * 1.04, y, 0.68, 0.57, 0.142, 0.16, 0, 0, s * 0.28)
+      box(p, '!#ff6e23', s * 1.04, y, 0.77, 0.41, 0.045, 0.04, 0, 0, s * 0.28)
+    }
+  } else if (stage === 2) {
+    for (let j = 0; j < 7; j++) {
+      const x = 0.57 + j * 0.21
+      const y = 0.24 + 0.31 * sin(j * 0.53)
+      const tip = V(s * (x + 0.23), y - 2.17 + j * 0.16, 0.3)
+      const root = V(s * x, y, 0.19)
+      rod(joint, '#5573ad', V(s * 0.12, 0.04, 0), root, 0.098, 0.59, 5)
+      rod(joint, j % 2 ? '#437fc9' : '#99edff', root, tip, 0.195, 0.01, 5)
+      rod(joint, '!#98faff', root.clone().add(V(0, 0, 0.18)), tip, 0.042, 0.01, 4)
+    }
+    for (let j = 0; j < 4; j++) {
+      const tip = V(s * (0.13 + j * 0.35), 2.99 - j * 0.27, 0.21)
+      const mid = V(s * (0.16 + j * 0.18), 1.94, 0.3)
+      rod(p, '#b8fcff', mid, tip, 0.18, 0.015, 5)
+      rod(p, '#327eb3', mid, V(s * 0.36, 1.26, 0), 0.18, 0.2, 5)
+      rock(p, '!#63eaff', mid.x, mid.y, 0.46, 0.062, 0.14, 0.06)
+    }
+    for (let j = 0; j < 4; j++)
+      plume(p, V(s * 0.57, 0.68 - j * 0.22, 0.68), V(s * 1.1, 0.21 - j * 0.22, 0.89),
+        V(s * (1.62 - 0.15 * j), 0.52 - j * 0.44, 0.54), 0.155, '#5590c6', '!#bbfaff')
+  } else if (stage === 3) {
+    for (let j = 0; j < 4; j++) {
+      const x = s * (2.24 - 0.397 * j), y = 0.39 - j * 0.74
+      const root = V(s * 0.49, 0.48 - j * 0.12, 0)
+      plume(joint, root, V(x * 0.71, y + 1.23, 0.69), V(x, y, 0.88),
+        0.15, '#7130aa', '!#ff7fff')
+      rock(joint, '#2d1158', x, y, 0.88, 0.245, 0.33, 0.24)
+      rock(joint, '!#36ffec', x, y, 1.06, 0.148, 0.226, 0.12)
+      for (const sign of sides)
+        blade(joint, '#e597ff', V(x, y + 0.32, 0.93), V(x + 0.51 * sign, y, 1.03),
+          V(x + sign * 0.07, y - 0.51, 1), 0.062)
+    }
+    for (let j = 0; j < 4; j++)
+      plume(p, V(s * (0.57 + 0.18 * j), 0.38, 0.84), V(s * (0.52 + 0.29 * j), -1.38, 0.77),
+        V(s * (0.13 + j * 0.64), -1.47 - 0.44 * sin(j), -0.43), 0.127, '#482685', '!#60ffe9')
+  } else if (stage === 4) {
+    for (let j = 0; j < 8; j++) {
+      const a = s * (0.101 + j * 0.21)
+      const at = (r, z) => V(r * sin(a), 0.62 + r * cos(a), z)
+      rod(p, '#bf5523', at(1.68, -0.95), at(2.53, -0.88), 0.12, 0.04, 4)
+      rock(p, '!#ffdc60', ...at(2.05, -0.75).toArray(), 0.08, 0.19, 0.065, 0, 0, -a)
+    }
+    for (let j = 0; j < 5; j++) {
+      const t = j / 4
+      plume(joint, V(s * 0.09, -0.22, 0.07), V(s * (1.9 - t * 0.79), -0.34 - t, 0.94),
+        V(s * (2.15 - t * 1.62), -1.19 - t * 1.47, 0.13), 0.253,
+        j % 2 ? '#fe8030' : '#cb3827', '!#ffe557')
+    }
+    for (let j = 0; j < 3; j++) {
+      const y = 0.89 - 0.26 * j
+      plume(p, V(s * 0.56, y, 0.74), V(s * 1.37, y - 0.68, 0.93),
+        V(s * (2 - j * 0.23), y + 0.24, 0.53), 0.175, '#a74025', '!#ffe282')
+    }
+  }
 }
