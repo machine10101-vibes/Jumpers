@@ -247,6 +247,9 @@ export function animateEnemy(r, e, t, dt, travel) {
     head.rotation.y = 0.13 * Math.sin(t * 2) * (1 - loaded) + 0.2 * x
     head.position.y = 1.24 + 0.064 * Math.cos(t * 3) + 0.12 * wind
     const rage = enraged(e) ? 1.45 : 1
+    v.userData.rotors?.forEach((rotor, j) => {
+      rotor.rotation.z += (j ? 1 : -1) * dt * (1.3 * rage + 7 * wind + 4 * recoil)
+    })
     fins.forEach((fin, j) => {
       const side = j ? 1 : -1
       const sweep = Math.sin(t * [2, 3, 4, 2.7, 1.9, 1.6][r.stage] * rage)
